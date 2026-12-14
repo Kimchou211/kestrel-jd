@@ -11,10 +11,10 @@ Run:
 """
 
 import os
+import hmac
 from typing import Optional
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from pydantic import BaseModel, ConfigDict
 import MetaTrader5 as mt5
 import pandas as pd
 import uvicorn
@@ -25,33 +25,11 @@ try:
 except ImportError:
     pass
 
-app = FastAPI(title="Kestrel Desk MT5 Bridge", version="1.1.0")
-
-DEFAULT_ALLOWED_ORIGINS = [
-    "https://kestrel-jd.krenkinchou.workers.dev",
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:8787",
-    "http://127.0.0.1:8787",
-]
-allowed_origins = [
-    origin.strip()
-    for origin in os.getenv("MT5_BRIDGE_ALLOWED_ORIGINS", ",".join(DEFAULT_ALLOWED_ORIGINS)).split(",")
-    if origin.strip()
-]
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=allowed_origins,
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"],
-)
-
 TF_MAP = {
     "M1": mt5.TIMEFRAME_M1,
     "M5": mt5.TIMEFRAME_M5,
     "M15": mt5.TIMEFRAME_M15,
+    "M30": mt5.TIMEFRAME_M30,
     "H1": mt5.TIMEFRAME_H1,
     "H4": mt5.TIMEFRAME_H4,
     "D1": mt5.TIMEFRAME_D1,
@@ -60,15 +38,29 @@ TF_MAP = {
 
 DEFAULT_MT5_PATH = os.getenv("MT5_TERMINAL_PATH", "").strip()
 DEFAULT_MT5_SUFFIX = os.getenv("MT5_SYMBOL_SUFFIX", "").strip()
+BRIDGE_TOKEN = os.getenv("MT5_BRIDGE_TOKEN", "").strip()
 
 
-def initialize_mt5(
-    terminal_path: str = "",
-    login: Optional[int] = None,
-    password: Optional[str] = None,
-    server: Optional[str] = None,
-):
-    resolved_path = (terminal_path or DEFAULT_MT5_PATH).strip()
+def require_bridge_token(authorization: Optional[str] = Header(default=None)):
+    if not BRIDGE_TOKEN:
+        raise HTTPException(status_code=503, detail="MT5_BRIDGE_TOKEN is not configured.")
+    if (
+        not authorization
+        or not authorization.isascii()
+        or not hmac.compare_digest(authorization, f"Bearer {BRIDGE_TOKEN}")
+    ):
+        raise HTTPException(status_code=401, detail="Unauthorized.")
+
+
+app = FastAPI(
+    title="Kestrel Desk MT5 Bridge",
+    version="1.1.0",
+    dependencies=[Depends(require_bridge_token)],
+)
+
+
+def initialize_mt5():
+    resolved_path = DEFAULT_MT5_PATH
     terminal = mt5.terminal_info()
     if terminal is not None and terminal.connected:
         expected_paths = (
@@ -80,17 +72,11 @@ def initialize_mt5(
             else set()
         )
         actual_dir = os.path.normcase(os.path.abspath(terminal.path)) if getattr(terminal, "path", "") else ""
-        account = mt5.account_info()
-        account_matches = not login or (
-            account is not None and account.login == login and account.server == server
-        )
-        if (not expected_paths or actual_dir in expected_paths) and account_matches:
+        if not expected_paths or actual_dir in expected_paths:
             return terminal
         mt5.shutdown()
 
     kwargs = {"path": resolved_path} if resolved_path else {}
-    if login and password and server:
-        kwargs.update({"login": login, "password": password, "server": server})
     if not mt5.initialize(**kwargs):
         raise HTTPException(status_code=503, detail=f"MT5 initialize failed: {mt5.last_error()}")
 
@@ -102,6 +88,8 @@ def initialize_mt5(
 
 @app.on_event("startup")
 def auto_connect_mt5():
+    if not BRIDGE_TOKEN:
+        raise RuntimeError("Set MT5_BRIDGE_TOKEN before starting the MT5 bridge.")
     try:
         terminal = initialize_mt5()
     except HTTPException as error:
@@ -111,14 +99,11 @@ def auto_connect_mt5():
 
 
 class ConnectRequest(BaseModel):
-    terminal_path: str = ""
-    login: Optional[int] = None
-    password: Optional[str] = None
-    server: Optional[str] = None
+    model_config = ConfigDict(extra="forbid")
 
 
-def ensure_mt5(terminal_path: Optional[str] = None):
-    initialize_mt5(terminal_path or "")
+def ensure_mt5():
+    initialize_mt5()
 
 
 def normalize_symbol_suffix(symbol: str, suffix: str) -> str:
@@ -135,32 +120,28 @@ def health():
         "status": "ok",
         "terminalConnected": bool(terminal and terminal.connected),
         "terminalName": terminal.name if terminal else "",
-        "defaultTerminalPath": DEFAULT_MT5_PATH,
     }
 
 
 @app.post("/mt5/connect")
-def connect_mt5(req: ConnectRequest):
-    resolved_path = (req.terminal_path or DEFAULT_MT5_PATH).strip()
-    term = initialize_mt5(resolved_path, req.login, req.password, req.server)
-    acc = mt5.account_info()
+def connect_mt5(_req: ConnectRequest):
+    resolved_path = DEFAULT_MT5_PATH
+    term = initialize_mt5(resolved_path)
     return {
         "connected": True,
-        "terminalPath": resolved_path,
         "terminalName": term.name if term else "MetaTrader 5",
         "terminalBuild": term.build if term else 0,
-        "company": term.company if term else "",
-        "accountLogin": acc.login if acc else 0,
-        "accountServer": acc.server if acc else "",
-        "balance": acc.balance if acc else 0.0,
-        "equity": acc.equity if acc else 0.0,
-        "currency": acc.currency if acc else "USD",
     }
 
 
 @app.get("/mt5/market/{symbol}")
-def get_market(symbol: str, timeframe: str = "M15", bars: int = 140, terminal_path: str = "", suffix: str = ""):
-    ensure_mt5(terminal_path)
+def get_market(
+    symbol: str,
+    timeframe: str = "M15",
+    bars: int = Query(default=140, ge=1, le=500),
+    suffix: str = "",
+):
+    ensure_mt5()
     effective_suffix = normalize_symbol_suffix(symbol, suffix)
     mt5_symbol = f"{symbol}{effective_suffix}"
     if not mt5.symbol_select(mt5_symbol, True):

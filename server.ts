@@ -25,6 +25,7 @@ import {
   STYLE_TIMEFRAMES,
   SYMBOL_SPECS,
 } from './src/server/marketEngine.ts';
+import { proxyMt5BridgeRequest } from './src/server/mt5BridgeProxy.ts';
 import type {
   BacktestSimulationResult,
   CandleBar,
@@ -39,6 +40,30 @@ import type {
 
 const app = express();
 app.use(express.json({ limit: '4mb' }));
+
+app.all(['/api/mt5-bridge', '/api/mt5-bridge/*'], async (req, res) => {
+  const remoteAddress = req.socket.remoteAddress || '';
+  if (
+    remoteAddress !== '127.0.0.1' &&
+    remoteAddress !== '::1' &&
+    !remoteAddress.startsWith('::ffff:127.')
+  ) {
+    return res.status(403).json({ detail: 'The local MT5 proxy is only available on this computer.' });
+  }
+  const requestUrl = `${req.protocol}://${req.get('host')}${req.originalUrl}`;
+  const bridgeUrl = process.env.MT5_BRIDGE_URL?.trim() || 'http://127.0.0.1:8765';
+  const response = await proxyMt5BridgeRequest(
+    requestUrl,
+    req.method,
+    bridgeUrl,
+    process.env.MT5_BRIDGE_TOKEN
+  );
+  res
+    .status(response.status)
+    .set('Cache-Control', 'no-store')
+    .type('application/json')
+    .send(await response.text());
+});
 
 async function runIntelligencePipeline(
   input: {
@@ -422,7 +447,6 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/config/public', async (_req, res) => {
   const neon = await checkNeonConnection();
-  const configuredBridgeUrl = process.env.MT5_BRIDGE_URL?.trim() || '';
   const payload: PublicRuntimeConfig = {
     defaultProvider: getDefaultLlmProvider(),
     providers: getLlmProviderStatuses(),
@@ -433,11 +457,9 @@ app.get('/api/config/public', async (_req, res) => {
       envHint: 'NEON_DATABASE_URL',
     },
     mt5Defaults: {
-      terminalPath: process.env.MT5_TERMINAL_PATH || 'C:\\Program Files\\MetaTrader 5\\terminal64.exe',
-      bridgeUrl: /^https?:\/\//i.test(configuredBridgeUrl)
-        ? configuredBridgeUrl
-        : 'http://127.0.0.1:8765',
-      accountServer: process.env.MT5_ACCOUNT_SERVER || '',
+      terminalPath: '',
+      bridgeUrl: '/api/mt5-bridge',
+      accountServer: '',
       symbolSuffix: process.env.MT5_SYMBOL_SUFFIX || '',
     },
     deskDefaults: {

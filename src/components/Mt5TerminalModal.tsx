@@ -8,12 +8,6 @@ export interface Mt5LiveConnectionInfo {
   connected: boolean;
   terminalName?: string;
   terminalBuild?: number;
-  company?: string;
-  accountLogin?: number;
-  accountServer?: string;
-  balance?: number;
-  equity?: number;
-  currency?: string;
   error?: string;
 }
 
@@ -34,14 +28,10 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
   onSaveSettings,
   onConnectionChange,
 }) => {
-  const [terminalPath, setTerminalPath] = useState(settings.mt5TerminalPath);
-  const [bridgeUrl, setBridgeUrl] = useState(settings.mt5BridgeUrl || 'http://127.0.0.1:8765');
   const [symbolSuffix, setSymbolSuffix] = useState(settings.mt5SymbolSuffix || '');
-  const [accountServer, setAccountServer] = useState(settings.mt5AccountServer || '');
-  const [loginId, setLoginId] = useState('');
-  const [password, setPassword] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const bridgeUrl = '/api/mt5-bridge';
 
   const handleDownloadAgent = () => {
     const blob = new Blob([MT5_BRIDGE_AGENT_PY], { type: 'text/x-python;charset=utf-8' });
@@ -54,7 +44,9 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
   };
 
   const handleCopyCmd = async () => {
-    await navigator.clipboard.writeText('pip install MetaTrader5 fastapi uvicorn pandas pydantic && python mt5_bridge_agent.py');
+    await navigator.clipboard.writeText(
+      'pip install MetaTrader5 fastapi uvicorn pandas pydantic python-dotenv\npython mt5_bridge_agent.py'
+    );
     setCopiedCmd(true);
     setTimeout(() => setCopiedCmd(false), 2000);
   };
@@ -63,23 +55,16 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
     setConnecting(true);
     const nextSettings: TraderSettings = {
       ...settings,
-      mt5TerminalPath: terminalPath.trim(),
-      mt5BridgeUrl: bridgeUrl.trim().replace(/\/+$/, ''),
+      mt5BridgeUrl: bridgeUrl,
       mt5SymbolSuffix: symbolSuffix.trim(),
-      mt5AccountServer: accountServer.trim(),
     };
     onSaveSettings(nextSettings);
 
     try {
-      const resp = await fetch(`${nextSettings.mt5BridgeUrl}/mt5/connect`, {
+      const resp = await fetch(`${bridgeUrl}/mt5/connect`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          terminal_path: nextSettings.mt5TerminalPath,
-          ...(loginId ? { login: Number(loginId) } : {}),
-          ...(password ? { password } : {}),
-          ...(accountServer ? { server: accountServer } : {}),
-        }),
+        body: JSON.stringify({}),
       });
       const data = await resp.json();
       if (!resp.ok) {
@@ -89,12 +74,6 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
         connected: true,
         terminalName: data.terminalName,
         terminalBuild: data.terminalBuild,
-        company: data.company,
-        accountLogin: data.accountLogin,
-        accountServer: data.accountServer,
-        balance: data.balance,
-        equity: data.equity,
-        currency: data.currency,
       });
     } catch (err) {
       const msg =
@@ -103,7 +82,7 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
           : 'Could not reach MT5 Bridge Agent.';
       onConnectionChange({
         connected: false,
-        error: `${msg} Ensure mt5_bridge_agent.py is running on your Windows PC/VPS at ${nextSettings.mt5BridgeUrl}.`,
+        error: `${msg} Ensure the owner’s MT5 terminal and secured bridge agent are running.`,
       });
     } finally {
       setConnecting(false);
@@ -123,7 +102,7 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
         <Modal.Header className="border-b border-white/[0.08] px-6 py-4">
           <div className="flex items-center gap-2.5">
             <Terminal className="h-4 w-4 text-accent" />
-            <Modal.Heading>MetaTrader 5 Terminal & Path Bridge</Modal.Heading>
+            <Modal.Heading>Shared MetaTrader 5 Feed</Modal.Heading>
           </div>
         </Modal.Header>
 
@@ -141,17 +120,17 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
                 <span>
                   {connectionInfo.connected
                     ? `Connected: ${connectionInfo.terminalName || 'MetaTrader 5'} (Build ${connectionInfo.terminalBuild || 'Live'})`
-                    : 'Local MT5 Terminal Bridge Disconnected'}
+                    : 'Shared MT5 Feed Disconnected'}
                 </span>
               </div>
               {connectionInfo.connected ? (
                 <div className="font-mono text-[11px] text-accent tabular-nums">
-                  {connectionInfo.company} · Login {connectionInfo.accountLogin} · {connectionInfo.accountServer} · Equity {connectionInfo.equity?.toLocaleString()} {connectionInfo.currency}
+                  Live market feed connected · Account details hidden
                 </div>
               ) : (
                 <div className="text-slate-400">
                   {connectionInfo.error ||
-                    'Charts currently run on the real-time Server Market Stream. Connect your local MT5 Terminal path below to stream broker quotes.'}
+                    'Live market prices come from the owner’s MT5 terminal when its secured bridge is online.'}
                 </div>
               )}
             </div>
@@ -166,35 +145,7 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
             )}
           </div>
 
-          {/* MT5 Terminal Path & Broker Configuration */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <label className="sm:col-span-2 block space-y-1.5">
-              <span className="font-medium text-slate-300">MT5 Terminal Executable Path (`terminal64.exe`)</span>
-              <Input
-                fullWidth
-                type="text"
-                value={terminalPath}
-                onChange={(e) => setTerminalPath(e.target.value)}
-                placeholder="C:\Program Files\MetaTrader 5\terminal64.exe"
-                className="font-mono text-xs"
-              />
-              <span className="block text-[11px] text-slate-500">
-                Supports custom broker folders (e.g. ICMarkets, Exness, XM, FTMO) passed straight to `mt5.initialize(path=...)`.
-              </span>
-            </label>
-
-            <label className="block space-y-1.5">
-              <span className="font-medium text-slate-300">MT5 Bridge Endpoint URL</span>
-              <Input
-                fullWidth
-                type="text"
-                value={bridgeUrl}
-                onChange={(e) => setBridgeUrl(e.target.value)}
-                placeholder="http://127.0.0.1:8765"
-                className="font-mono text-xs"
-              />
-            </label>
-
+          <div className="grid grid-cols-1 gap-4">
             <label className="block space-y-1.5">
               <span className="font-medium text-slate-300">Broker Symbol Suffix (Optional)</span>
               <Input
@@ -203,42 +154,6 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
                 value={symbolSuffix}
                 onChange={(e) => setSymbolSuffix(e.target.value)}
                 placeholder="e.g. m, .raw, .pro"
-                className="font-mono text-xs"
-              />
-            </label>
-
-            <label className="block space-y-1.5">
-              <span className="font-medium text-slate-300">MT5 Login ID (Optional)</span>
-              <Input
-                fullWidth
-                type="text"
-                value={loginId}
-                onChange={(e) => setLoginId(e.target.value)}
-                placeholder="Leave blank to use active MT5 session"
-                className="font-mono text-xs"
-              />
-            </label>
-
-            <label className="block space-y-1.5">
-              <span className="font-medium text-slate-300">Broker Server (Optional)</span>
-              <Input
-                fullWidth
-                type="text"
-                value={accountServer}
-                onChange={(e) => setAccountServer(e.target.value)}
-                placeholder="e.g. ICMarketsSC-Live04"
-                className="font-mono text-xs"
-              />
-            </label>
-
-            <label className="sm:col-span-2 block space-y-1.5">
-              <span className="font-medium text-slate-300">MT5 Investor / Account Password (Only if switching accounts)</span>
-              <Input
-                fullWidth
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Not saved to disk"
                 className="font-mono text-xs"
               />
             </label>
@@ -254,10 +169,10 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
               </Button>
             </div>
             <p className="text-slate-400 leading-relaxed">
-              Run this lightweight FastAPI bridge on the Windows machine or VPS where MetaTrader 5 is installed. It initializes the configured terminal on startup, and the app connects automatically when the bridge becomes available.
+              Run this bridge from the project folder on the owner’s Windows computer beside MT5, so it can load the local `.env`. It reads only the already-open terminal; visitors cannot change its account or executable path. The app hides all account details.
             </p>
             <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#0f1015] px-3 py-2 font-mono text-[11px] text-slate-300">
-              <span className="truncate">pip install MetaTrader5 fastapi uvicorn pandas pydantic && python mt5_bridge_agent.py</span>
+              <span className="truncate">pip install MetaTrader5 fastapi uvicorn pandas pydantic python-dotenv; then run python mt5_bridge_agent.py</span>
               <Tooltip delay={0}>
                 <Button isIconOnly aria-label="Copy bridge command" variant="tertiary" size="sm" onPress={handleCopyCmd}>
                   {copiedCmd ? <Check className="h-3.5 w-3.5 text-accent" /> : <Copy className="h-3.5 w-3.5" />}
@@ -265,6 +180,9 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
                 <Tooltip.Content showArrow><Tooltip.Arrow />Copy command</Tooltip.Content>
               </Tooltip>
             </div>
+            <p className="text-[11px] leading-relaxed text-amber-200/80">
+              Configure <code>MT5_BRIDGE_TOKEN</code> in the owner’s local <code>.env</code> and as a Cloudflare Worker Secret before starting the agent. Never share that token. Cloudflare Access must restrict the Worker to your invited email addresses.
+            </p>
           </div>
         </Modal.Body>
 
@@ -274,7 +192,7 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
           </Button>
           <Button size="sm" onPress={handleConnect} isDisabled={connecting} className="desk-cta">
             <PlugZap className="h-3.5 w-3.5" />
-            {connecting ? 'Connecting MT5...' : 'Save Path & Connect MT5'}
+            {connecting ? 'Connecting MT5...' : 'Connect Shared MT5'}
           </Button>
         </Modal.Footer>
           </Modal.Dialog>

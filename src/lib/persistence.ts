@@ -48,7 +48,7 @@ export const DEFAULT_SETTINGS: TraderSettings = {
   telegramChatId: '',
   webPushEnabled: false,
   mt5TerminalPath: 'C:\\Program Files\\MetaTrader 5\\terminal64.exe',
-  mt5BridgeUrl: 'http://127.0.0.1:8765',
+  mt5BridgeUrl: '/api/mt5-bridge',
   mt5SymbolSuffix: '',
   mt5AccountServer: '',
 };
@@ -61,9 +61,7 @@ export function loadLocalSettings(): TraderSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...saved,
-      mt5BridgeUrl: saved.mt5BridgeUrl === '/bridge'
-        ? DEFAULT_SETTINGS.mt5BridgeUrl
-        : saved.mt5BridgeUrl || DEFAULT_SETTINGS.mt5BridgeUrl,
+      mt5BridgeUrl: DEFAULT_SETTINGS.mt5BridgeUrl,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -76,7 +74,9 @@ export function applyEnvDefaultsIfUnset(current: TraderSettings, runtime: Public
     return {
       ...current,
       mt5TerminalPath: current.mt5TerminalPath || runtime.mt5Defaults.terminalPath,
-      mt5BridgeUrl: current.mt5BridgeUrl || runtime.mt5Defaults.bridgeUrl,
+      mt5BridgeUrl: runtime.mt5Defaults.bridgeUrl.startsWith('/')
+        ? runtime.mt5Defaults.bridgeUrl
+        : current.mt5BridgeUrl || runtime.mt5Defaults.bridgeUrl,
       mt5AccountServer: current.mt5AccountServer || runtime.mt5Defaults.accountServer,
       mt5SymbolSuffix: current.mt5SymbolSuffix || runtime.mt5Defaults.symbolSuffix,
     };

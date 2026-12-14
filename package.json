@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "test:mt5-bridge": "node --import tsx --test tests/mt5BridgeProxy.test.ts",
     "deploy": "vite build && wrangler deploy",
     "dev:cf": "vite build && wrangler dev"
   },

@@ -119,6 +119,8 @@ const INITIAL_STAGES: Record<IntelligenceStage, IntelligenceStageUpdate | null> 
   published: null,
 };
 
+const MT5_BRIDGE_PROXY_URL = '/api/mt5-bridge';
+
 function getRouteFromLocation(): AppRoute {
   if (typeof window === 'undefined') return 'home';
   return PATH_TO_ROUTE[window.location.pathname] || 'home';
@@ -134,18 +136,15 @@ function normalizeMt5SymbolSuffix(symbol: string, suffix: string): string {
 async function fetchMt5AnalysisSnapshot(
   symbol: string,
   timeframe: string,
-  settings: TraderSettings,
-  connectionInfo: Mt5LiveConnectionInfo
+  settings: TraderSettings
 ): Promise<MarketSnapshot> {
-  const bridgeUrl = settings.mt5BridgeUrl.replace(/\/+$/, '');
   const query = new URLSearchParams({
     timeframe,
     bars: '140',
-    terminal_path: settings.mt5TerminalPath,
     suffix: normalizeMt5SymbolSuffix(symbol, settings.mt5SymbolSuffix),
   });
   const marketResponse = await fetch(
-    `${bridgeUrl}/mt5/market/${encodeURIComponent(symbol)}?${query.toString()}`
+    `${MT5_BRIDGE_PROXY_URL}/mt5/market/${encodeURIComponent(symbol)}?${query.toString()}`
   );
   const marketData = (await marketResponse.json()) as {
     candles?: CandleBar[];
@@ -167,8 +166,6 @@ async function fetchMt5AnalysisSnapshot(
       symbol,
       timeframe,
       candles: marketData.candles,
-      mt5TerminalPath: settings.mt5TerminalPath,
-      mt5Server: connectionInfo.accountServer || settings.mt5AccountServer,
       bid: marketData.bid,
       ask: marketData.ask,
     }),
@@ -307,14 +304,13 @@ export default function App() {
     mt5AutoConnectStarted.current = true;
     let active = true;
     let retryTimer: number | undefined;
-    const bridgeUrl = settings.mt5BridgeUrl.trim().replace(/\/+$/, '');
 
     const connect = async () => {
       try {
-        const response = await fetch(`${bridgeUrl}/mt5/connect`, {
+        const response = await fetch(`${MT5_BRIDGE_PROXY_URL}/mt5/connect`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ terminal_path: settings.mt5TerminalPath }),
+          body: JSON.stringify({}),
         });
         const data = (await response.json()) as Mt5LiveConnectionInfo & { detail?: string };
         if (!response.ok || !data.connected) {
@@ -341,8 +337,6 @@ export default function App() {
     mt5Info.connected,
     mt5ModalOpen,
     runtimeConfig,
-    settings.mt5BridgeUrl,
-    settings.mt5TerminalPath,
   ]);
 
   useEffect(() => {
@@ -390,15 +384,15 @@ export default function App() {
   const fetchMarket = useCallback(
     async (sym: string, sty: TradingStyle, tf: string) => {
       try {
-        if (mt5Info.connected && settings.mt5BridgeUrl) {
-          const bridgeUrl = settings.mt5BridgeUrl.replace(/\/+$/, '');
+        if (mt5Info.connected) {
           const qs = new URLSearchParams({
             timeframe: tf,
             bars: '140',
-            terminal_path: settings.mt5TerminalPath || '',
             suffix: normalizeMt5SymbolSuffix(sym, settings.mt5SymbolSuffix || ''),
           });
-          const mt5Resp = await fetch(`${bridgeUrl}/mt5/market/${encodeURIComponent(sym)}?${qs.toString()}`);
+          const mt5Resp = await fetch(
+            `${MT5_BRIDGE_PROXY_URL}/mt5/market/${encodeURIComponent(sym)}?${qs.toString()}`
+          );
           if (mt5Resp.ok) {
             const mt5Data = await mt5Resp.json();
             const enrichResp = await fetch('/api/mt5/enrich', {
@@ -408,8 +402,6 @@ export default function App() {
                 symbol: sym,
                 timeframe: tf,
                 candles: mt5Data.candles,
-                mt5TerminalPath: settings.mt5TerminalPath,
-                mt5Server: mt5Info.accountServer || settings.mt5AccountServer,
                 bid: mt5Data.bid,
                 ask: mt5Data.ask,
               }),
@@ -440,11 +432,8 @@ export default function App() {
     },
     [
       mt5Info.connected,
-      mt5Info.accountServer,
-      settings.mt5BridgeUrl,
       settings.mt5TerminalPath,
       settings.mt5SymbolSuffix,
-      settings.mt5AccountServer,
     ]
   );
 
@@ -512,7 +501,7 @@ export default function App() {
       }
       const liveMt5Snapshots = await Promise.all(
         CLIENT_STYLE_TIMEFRAMES[style].map((tf) =>
-          fetchMt5AnalysisSnapshot(symbol, tf, settings, mt5Info)
+          fetchMt5AnalysisSnapshot(symbol, tf, settings)
         )
       );
       const resp = await fetch('/api/analyze-stream', {
