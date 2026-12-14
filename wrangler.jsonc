@@ -1,0 +1,16 @@
+{
+  "name": "kestrel-desk",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "alias": { "body-parser": "./worker/body-parser.cjs" },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/bridge/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "CTRADER", "class_name": "CtraderSession" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CtraderSession"] }],
+  "observability": { "enabled": true }
+}

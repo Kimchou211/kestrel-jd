@@ -1,0 +1,114 @@
+/* Visual effects only. Remove the import in main.tsx to switch the CSS effects off. */
+.fx-loader{position:fixed;inset:0;z-index:1100;display:flex;overflow-y:auto;padding:20px;background:rgba(7,7,12,.82);backdrop-filter:blur(10px);}
+.fx-loader-card{position:relative;margin:auto;width:min(440px,100%);padding:28px 24px 20px;text-align:center;border-radius:22px;border:1px solid transparent;
+  background:linear-gradient(#111218,#111218) padding-box,conic-gradient(from var(--fx-angle),rgba(255,255,255,.08),#5b5ce2,#a5a6ff,rgba(255,255,255,.08) 45%) border-box;
+  box-shadow:0 30px 90px rgba(0,0,0,.6),0 0 60px rgba(91,92,226,.28);animation:fx-angle 3.5s linear infinite;}
+@property --fx-angle{syntax:"<angle>";initial-value:0deg;inherits:false;}
+@keyframes fx-angle{to{--fx-angle:360deg}}
+@keyframes fx-spin{to{transform:rotate(360deg)}}
+
+.fx-orb{position:relative;width:200px;height:200px;margin:0 auto 18px;display:grid;place-items:center;}
+.fx-ring,.fx-sweep{position:absolute;inset:0;border-radius:50%;}
+.fx-ring{border:2px solid transparent;}
+.fx-ring-a{border-top-color:#5b5ce2;border-right-color:rgba(91,92,226,.35);animation:fx-spin 1.8s linear infinite;filter:drop-shadow(0 0 8px #5b5ce2);}
+.fx-ring-b{inset:12px;border-bottom-color:#a5a6ff;animation:fx-spin 2.8s linear infinite reverse;}
+.fx-ring-c{inset:24px;border:1px dashed rgba(165,166,255,.28);animation:fx-spin 14s linear infinite;}
+.fx-sweep{inset:26px;background:conic-gradient(transparent 70%,rgba(91,92,226,.38));animation:fx-spin 2.2s linear infinite;}
+.fx-candles{position:relative;width:128px;height:104px;overflow:visible;}
+.fx-candles g{transform-box:fill-box;transform-origin:center;animation:fx-candle 1.6s ease-in-out infinite both;}
+.fx-candles .is-up{fill:#22c55e;stroke:#22c55e}.fx-candles .is-down{fill:#ef4444;stroke:#ef4444}
+.fx-candles rect{stroke:none}
+@keyframes fx-candle{0%,100%{transform:scaleY(.55);opacity:.45}50%{transform:scaleY(1);opacity:1}}
+.fx-trace{fill:none;stroke:#f5f5f7;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;animation:fx-draw 2.4s ease-in-out infinite;filter:drop-shadow(0 0 4px #a5a6ff);}
+@keyframes fx-draw{0%{stroke-dashoffset:1;opacity:1}70%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+
+.fx-title{margin:0;font-size:20px;font-weight:700;color:#fff;}
+.fx-meta{margin:4px 0 0;font:500 12px var(--font-mono);color:#a1a1aa;}
+.fx-message{min-height:40px;margin:14px 0;font-size:13px;line-height:1.5;color:#d4d4d8;animation:fx-rise .45s ease both;}
+@keyframes fx-rise{from{opacity:0;transform:translateY(8px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+.fx-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0;padding:0;list-style:none;font-size:11px;color:#71717a;}
+.fx-steps li{display:flex;flex-direction:column;align-items:center;gap:6px;transition:color .3s;}
+.fx-steps span{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.12);transition:all .3s;}
+.fx-steps .is-active{color:#fff}.fx-steps .is-active span{border-color:#a5a6ff;background:rgba(91,92,226,.22);animation:fx-pulse 1.4s ease-out infinite;}
+.fx-steps .is-done{color:#a5a6ff}.fx-steps .is-done span{background:#5b5ce2;border-color:#5b5ce2;color:#fff;}
+@keyframes fx-pulse{from{box-shadow:0 0 0 0 rgba(91,92,226,.65)}to{box-shadow:0 0 0 12px rgba(91,92,226,0)}}
+.fx-bar{height:4px;margin:18px 0 14px;overflow:hidden;border-radius:9px;background:rgba(255,255,255,.08);}
+.fx-bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#5b5ce2,#d2d0ff,#5b5ce2);background-size:200% 100%;transition:width .6s cubic-bezier(.16,1,.3,1);animation:fx-flow 1.2s linear infinite;}
+@keyframes fx-flow{to{background-position:-200% 0}}
+.fx-hide{border:0;background:none;color:#a1a1aa;font-size:12px;cursor:pointer;padding:6px 10px;border-radius:8px;}
+.fx-hide:hover{color:#fff;background:rgba(255,255,255,.06);}
+
+/* Buttons: light sweep on the main call to action */
+.desk-cta,.k-nav-cta{position:relative;overflow:hidden;}
+.desk-cta::after,.k-nav-cta::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;transform:skewX(-22deg);pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(165,166,255,.55),transparent);animation:fx-shine 4.5s ease-in-out infinite;}
+@keyframes fx-shine{0%,65%{left:-60%}100%{left:140%}}
+button:active:not(:disabled):not(.k-signal-card-select){scale:.96;}
+
+/* Panels: glow on hover */
+.hero-card:hover,.desk-panel:hover{box-shadow:0 0 0 1px rgba(91,92,226,.3),0 14px 40px rgba(91,92,226,.14);}
+
+/* Chart scan line while analyzing */
+.fx-scan-host{position:relative;}
+.fx-scanning::after{content:"";position:absolute;z-index:5;left:0;right:0;top:0;height:90px;pointer-events:none;border-bottom:2px solid #a5a6ff;
+  background:linear-gradient(transparent,rgba(91,92,226,.22));animation:fx-scan 2.2s ease-in-out infinite alternate;}
+@keyframes fx-scan{from{top:0}to{top:calc(100% - 90px)}}
+
+/* One flash on the ticket when a new signal arrives */
+.fx-flash{position:absolute;inset:0;z-index:5;pointer-events:none;border-radius:12px;opacity:0;animation:fx-flash 1.6s ease-out;}
+@keyframes fx-flash{0%{opacity:1;box-shadow:0 0 0 2px #a5a6ff,0 0 48px rgba(91,92,226,.7)}100%{opacity:0;box-shadow:0 0 0 2px #a5a6ff,0 0 8px transparent}}
+
+.fx-cursor-glow{position:fixed;z-index:30;top:-220px;left:-220px;width:440px;height:440px;pointer-events:none;opacity:0;
+  background:radial-gradient(circle,rgba(91,92,226,.11),transparent 65%);mix-blend-mode:screen;}
+
+@media (prefers-reduced-motion:reduce){
+  .fx-loader-card,.fx-loader *,.desk-cta::after,.k-nav-cta::after,.fx-scanning::after,.fx-flash{animation:none!important}
+  .fx-scanning::after,.fx-cursor-glow{display:none}
+}
+
+/* Top menu: lay the three groups out in a row so they can never overlap */
+.k-nav{width:min(1080px,calc(100% - 32px));}
+.k-nav-center{position:static;transform:none;gap:26px;margin-left:auto;}
+@media (min-width:900px) and (max-width:1099px){.k-nav-center{gap:18px}.k-nav-statuses{display:none}}
+
+.fx-toggle{border:1px solid rgba(255,255,255,.12);border-radius:8px;background:none;color:#d4d4d8;font-size:12px;padding:5px 10px;cursor:pointer;}
+.fx-toggle:hover{color:#fff;border-color:#5b5ce2;}
+
+/* Founder card */
+.fx-founder{padding:20px;border-radius:18px;border:1px solid transparent;
+  background:linear-gradient(#15171e,#15171e) padding-box,conic-gradient(from var(--fx-angle),rgba(255,255,255,.1),#5b5ce2,#a5a6ff,rgba(255,255,255,.1) 40%) border-box;
+  box-shadow:0 28px 80px rgba(0,0,0,.36),0 0 40px rgba(91,92,226,.16);animation:fx-angle 7s linear infinite;}
+.fx-founder-head{display:flex;align-items:center;gap:18px;}
+.fx-founder-photo{width:112px;aspect-ratio:5/6;flex:none;object-fit:cover;border-radius:14px;background:#fff;border:2px solid rgba(165,166,255,.5);}
+.fx-founder h2{margin:4px 0 0;font-size:28px;font-weight:750;color:#fff;}
+.fx-founder p{margin:0;}
+.fx-founder-role{font-size:13px;font-weight:600;color:#a5a6ff;}
+.fx-founder-handle{font:500 13px var(--font-mono);color:#a1a1aa;}
+.fx-founder-tiktok{display:block;margin-top:18px;overflow:hidden;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:#000;text-decoration:none;transition:transform .25s,box-shadow .25s;}
+.fx-founder-tiktok:hover{transform:translateY(-3px);box-shadow:0 14px 36px rgba(91,92,226,.3);}
+.fx-founder-tiktok img{display:block;width:100%;height:auto;}
+.fx-founder-tiktok span{display:block;padding:11px;text-align:center;font-size:13px;font-weight:600;color:#fff;background:#14161c;}
+@media (prefers-reduced-motion:reduce){.fx-founder{animation:none}}
+
+/* Tailwind's bounce keyframes, used by the page loader */
+@keyframes bounce{0%,100%{transform:translateY(-25%);animation-timing-function:cubic-bezier(.8,0,1,1)}50%{transform:none;animation-timing-function:cubic-bezier(0,0,.2,1)}}
+
+/* Log in / Register */
+.fx-auth{position:fixed;inset:0;z-index:1080;display:flex;overflow-y:auto;padding:20px;background:rgba(7,7,12,.78);backdrop-filter:blur(8px);}
+.fx-auth-card{position:relative;margin:auto;width:min(380px,100%);padding:26px 22px;border-radius:20px;background:#15171e;border:1px solid rgba(165,166,255,.25);box-shadow:0 30px 90px rgba(0,0,0,.6);text-align:center;}
+.fx-auth-card h2{margin:0 0 16px;font-size:21px;font-weight:700;color:#fff;}
+.fx-auth-card form{display:flex;flex-direction:column;gap:10px;}
+.fx-auth-card button{cursor:pointer;}
+.fx-auth-card button:disabled{opacity:.55;cursor:wait;}
+.fx-auth-card input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#0e0f14;color:#fff;font-size:16px;}
+.fx-auth-card input:focus{outline:2px solid #5b5ce2;border-color:transparent;}
+.fx-auth-close{position:absolute;top:10px;right:12px;border:0;background:none;color:#a1a1aa;font-size:22px;}
+.fx-auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:14px;border-radius:12px;background:#0e0f14;}
+.fx-auth-tabs button{border:0;border-radius:9px;padding:8px;background:none;color:#a1a1aa;font-size:13px;font-weight:600;}
+.fx-auth-tabs .is-on{background:#5b5ce2;color:#fff;}
+.fx-auth-primary,.fx-auth-google{width:100%;padding:11px;border-radius:10px;font-size:14px;font-weight:600;}
+.fx-auth-primary{border:0;background:#5b5ce2;color:#fff;}
+.fx-auth-google{margin-top:12px;border:1px solid rgba(255,255,255,.16);background:none;color:#fff;}
+.fx-auth-link{display:block;margin:10px auto 0;border:0;background:none;color:#a5a6ff;font-size:13px;}
+.fx-auth-hint{margin:10px 0;font-size:13px;line-height:1.5;color:#c4c4cc;}
+.fx-auth-error{margin:12px 0 0;font-size:13px;line-height:1.5;color:#f87171;}
