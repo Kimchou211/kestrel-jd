@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
+  CalendarDays,
   Calculator,
   Check,
   Cpu,
@@ -24,7 +25,15 @@ import type { LlmProviderStatus } from '../types/trading';
 import { KestrelLogo } from './KestrelLogo';
 import { FounderCard } from '../fx/FounderCard';
 
-export type AppRoute = 'home' | 'desk' | 'risk' | 'journal' | 'backtest' | 'knowledge' | 'deliverables';
+export type AppRoute =
+  | 'home'
+  | 'desk'
+  | 'risk'
+  | 'journal'
+  | 'backtest'
+  | 'news'
+  | 'knowledge'
+  | 'deliverables';
 
 interface HomePageProps {
   onNavigate: (route: AppRoute) => void;
@@ -121,6 +130,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     { route: 'risk', title: 'Risk Sizer', subtitle: 'Calculate position size and exposure.', meta: 'Risk', icon: <Calculator className="h-4 w-4" /> },
     { route: 'journal', title: 'Trading Journal', subtitle: 'Review recorded executions and lessons.', meta: 'Records', icon: <BookOpen className="h-4 w-4" /> },
     { route: 'backtest', title: 'Backtest', subtitle: 'Run historical strategy simulations.', meta: 'Simulation', icon: <FlaskConical className="h-4 w-4" /> },
+    { route: 'news', title: 'News & Calendar', subtitle: 'Track official releases and stored pre-event signals.', meta: 'Macro', icon: <CalendarDays className="h-4 w-4" /> },
     { route: 'knowledge', title: 'Knowledge Base', subtitle: 'Browse the strategy reference modules.', meta: 'Research', icon: <Library className="h-4 w-4" /> },
     { route: 'deliverables', title: 'Architecture & Code', subtitle: 'Open technical references and deliverables.', meta: 'Reference', icon: <FileCode2 className="h-4 w-4" /> },
   ];

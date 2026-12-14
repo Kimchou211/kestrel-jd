@@ -3,6 +3,9 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
   "alias": { "body-parser": "./worker/body-parser.cjs" },
   "assets": {
     "directory": "./dist",

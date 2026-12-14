@@ -63,6 +63,14 @@ The deployment target is the existing `kestrel-jd` Worker at `https://kestrel-jd
 
 Open the public Worker URL on a phone or computer, then select **Get started** and sign in with Google or register with Email/Password. Friends can use the shared live market feed while the owner laptop, MT5, bridge, and tunnel remain online. Firebase verification protects API calls; it does not limit how much each user can spend or send.
 
+## Official news and scheduled event analysis
+
+The Worker configuration runs a one-minute Cron. It stores relevant Federal Reserve and SEC RSS headlines, and refreshes the Federal Reserve FOMC calendar and BEA machine-readable release schedule in Neon. Cron trigger changes can take up to 15 minutes to propagate after deployment; see [Cloudflare Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
+
+The current free official schedule coverage includes FOMC, GDP, and PCE. The BLS calendar is returning HTTP 403 to this environment, so CPI, PPI, and NFP are not automatically scheduled. No dates or consensus forecasts are guessed. FRED is intentionally not used because its API terms prohibit AI-connected use and storing/caching FRED content.
+
+For supported high-impact events, the Worker attempts one strict-mode ICT/BBMA analysis for XAUUSD and BTCUSD around 10 minutes before release, using the live shared MT5 bridge and the configured LLM provider. The result is a stored signal only; the app does not place orders. This scheduled work consumes the configured provider quota and depends on Neon, the MT5 terminal, bridge, tunnel, and LLM provider being available at that time.
+
 ## Local checks and troubleshooting
 
 - `npm run dev` also proxies `/api/mt5-bridge` to `http://127.0.0.1:8765`, using `MT5_BRIDGE_TOKEN` from `.env`.

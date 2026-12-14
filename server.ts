@@ -11,6 +11,7 @@ import {
   deleteNeonJournal,
   insertNeonBacktest,
   isNeonConfigured,
+  listNewsDashboard,
   listNeonJournal,
   listNeonSignals,
   upsertNeonJournal,
@@ -38,6 +39,7 @@ import type {
   PublicRuntimeConfig,
   TradingStyle,
 } from './src/types/trading.ts';
+import type { NewsTag } from './src/types/news.ts';
 
 const app = express();
 app.use(express.json({ limit: '4mb' }));
@@ -79,7 +81,7 @@ app.all(['/api/mt5-bridge', '/api/mt5-bridge/*'], async (req, res) => {
     .send(await response.text());
 });
 
-async function runIntelligencePipeline(
+export async function runIntelligencePipeline(
   input: {
     symbol?: string;
     style?: TradingStyle;
@@ -88,6 +90,7 @@ async function runIntelligencePipeline(
     mt5TerminalPath?: string;
     journalLessons?: string[];
     liveMt5Snapshots?: MarketSnapshot[];
+    macroEventContext?: string;
   },
   onStage?: (event: IntelligenceStageUpdate) => void
 ): Promise<{ signal: DeepSignalResult; snapshot: MarketSnapshot }> {
@@ -99,6 +102,7 @@ async function runIntelligencePipeline(
     mt5TerminalPath = process.env.MT5_TERMINAL_PATH || '',
     journalLessons = [],
     liveMt5Snapshots,
+    macroEventContext,
   } = input;
 
   const validStyle: TradingStyle = ['Scalping', 'Intraday', 'Swing'].includes(style) ? style : 'Intraday';
@@ -274,6 +278,7 @@ async function runIntelligencePipeline(
 Current Session: ${ltfSnapshot.session}
 Data Feed Source: ${ltfSnapshot.mt5TerminalState.connected ? `MetaTrader 5 broker candles (${ltfSnapshot.mt5TerminalState.terminalPath})` : 'SYNTHETIC DEMO DATA — not live market prices'}
 Current Bid/Ask: ${ltfSnapshot.bid} / ${ltfSnapshot.ask} (Spread: ${ltfSnapshot.spreadPips} pips, PipSize: ${spec.pipSize}, Digits: ${spec.digits})
+${macroEventContext ? `\nMACRO EVENT CONTEXT:\n${macroEventContext}\n` : ''}
 
 KNOWLEDGE BASE RULES (RAG CONTEXT):
 ${FULL_KNOWLEDGE_BASE_MARKDOWN}
@@ -491,6 +496,40 @@ app.get('/api/config/public', async (_req, res) => {
 app.get('/api/db/status', async (_req, res) => {
   const status = await checkNeonConnection();
   res.json(status);
+});
+
+app.get('/api/news', async (req, res) => {
+  const allowedTags = new Set<string>([
+    'Gold',
+    'BTC',
+    'Fed',
+    'Inflation',
+    'Employment',
+    'Regulation',
+    'Macro',
+  ]);
+  const rawTag = req.query.tag;
+  const highImpact = req.query.highImpact;
+  if (
+    (rawTag !== undefined && (typeof rawTag !== 'string' || !allowedTags.has(rawTag))) ||
+    (highImpact !== undefined && highImpact !== 'true' && highImpact !== 'false')
+  ) {
+    return res.status(400).json({ error: 'Unsupported news filter.' });
+  }
+  if (!isNeonConfigured()) {
+    return res.status(503).json({ error: 'Neon is required to store and load the shared news feed.' });
+  }
+
+  try {
+    const data = await listNewsDashboard({
+      tag: typeof rawTag === 'string' ? rawTag as NewsTag : undefined,
+      highImpactOnly: highImpact === 'true',
+    });
+    res.set('Cache-Control', 'no-store').json(data);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to load news and calendar data.';
+    res.status(500).json({ error: message });
+  }
 });
 
 app.get('/api/db/signals', async (_req, res) => {

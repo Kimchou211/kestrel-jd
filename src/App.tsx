@@ -38,6 +38,7 @@ import { IntelligenceFlow } from './components/IntelligenceFlow';
 import { RiskCalculator } from './components/RiskCalculator';
 import { JournalView } from './components/JournalView';
 import { BacktestView } from './components/BacktestView';
+import { NewsCalendarView } from './components/NewsCalendarView';
 import { DeliverablesView, KnowledgeBaseView } from './components/KnowledgeAndDeliverablesView';
 import { SettingsModal } from './components/SettingsModal';
 import { Mt5TerminalModal, type Mt5LiveConnectionInfo } from './components/Mt5TerminalModal';
@@ -71,6 +72,7 @@ const PATH_TO_ROUTE: Record<string, AppRoute> = {
   '/risk': 'risk',
   '/journal': 'journal',
   '/backtest': 'backtest',
+  '/news': 'news',
   '/knowledge': 'knowledge',
   '/blueprints': 'deliverables',
 };
@@ -81,6 +83,7 @@ const ROUTE_TO_PATH: Record<AppRoute, string> = {
   risk: '/risk',
   journal: '/journal',
   backtest: '/backtest',
+  news: '/news',
   knowledge: '/knowledge',
   deliverables: '/blueprints',
 };
@@ -102,6 +105,10 @@ const ROUTE_META: Record<AppRoute, { title: string; subtitle: string }> = {
   backtest: {
     title: 'Backtest Mode',
     subtitle: 'Historical Strict Mode simulation across multi-timeframe ICT and BBMA setups.',
+  },
+  news: {
+    title: 'News & Economic Calendar',
+    subtitle: 'Official-source headlines, verified release schedules, and signal-only pre-event analysis.',
   },
   knowledge: {
     title: 'RAG Knowledge Base',
@@ -1009,6 +1016,7 @@ export default function App() {
                   />
                 )}
 
+                {route === 'news' && <NewsCalendarView />}
                 {route === 'knowledge' && <KnowledgeBaseView />}
                 {route === 'deliverables' && <DeliverablesView />}
               </main>

@@ -5,6 +5,7 @@ import {
   Activity,
   ArrowUpRight,
   BookOpen,
+  CalendarDays,
   Calculator,
   ChevronDown,
   Code2,
@@ -51,6 +52,7 @@ const PRODUCTS: MenuItem[] = [
   { label: 'Risk & Sizer', icon: <Calculator />, route: 'risk' },
   { label: 'Journal', icon: <BookOpen />, route: 'journal' },
   { label: 'Backtest', icon: <FlaskConical />, route: 'backtest' },
+  { label: 'News & Calendar', icon: <CalendarDays />, route: 'news' },
 ];
 
 const DOCS: MenuItem[] = [
