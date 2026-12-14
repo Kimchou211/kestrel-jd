@@ -125,8 +125,7 @@ def health():
 
 @app.post("/mt5/connect")
 def connect_mt5(_req: ConnectRequest):
-    resolved_path = DEFAULT_MT5_PATH
-    term = initialize_mt5(resolved_path)
+    term = initialize_mt5()
     return {
         "connected": True,
         "terminalName": term.name if term else "MetaTrader 5",
