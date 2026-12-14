@@ -22,8 +22,10 @@ Add it to the project-root `.env` on the laptop:
 
 ```dotenv
 MT5_BRIDGE_TOKEN=<generated-token>
-MT5_TERMINAL_PATH=C:\Program Files\MetaTrader 5\terminal64.exe
+MT5_TERMINAL_PATH=
 ```
+
+Leave `MT5_TERMINAL_PATH` blank so the bridge can auto-discover the already-running terminal. On this machine, explicitly passing the executable path caused MT5 IPC initialization to fail.
 
 Set the same value as the Cloudflare Worker Secret `MT5_BRIDGE_TOKEN` in **Workers & Pages → kestrel-jd → Settings → Variables and Secrets**. Keep it out of the frontend, Git, chat, and messages to users. The bridge refuses to start without it.
 
@@ -43,7 +45,7 @@ In a second PowerShell window, run:
 cloudflared tunnel --url http://127.0.0.1:8765
 ```
 
-Copy the `https://....trycloudflare.com` URL printed by `cloudflared` into the Worker variable `MT5_TUNNEL_URL`. Do not add a trailing path. Keep both windows open and keep the laptop awake and online.
+Copy the `https://....trycloudflare.com` URL printed by `cloudflared` into the Worker Secret `MT5_TUNNEL_URL`. Do not add a trailing path. Keep both windows open and keep the laptop awake and online.
 
 Quick Tunnels are for testing, not production: the hostname is random and changes whenever the tunnel restarts, so update `MT5_TUNNEL_URL` each time. The URL stops working when `cloudflared` exits. They have no uptime guarantee and a 200-in-flight-request limit. If stable, always-on access is needed, use a domain-backed Cloudflare Tunnel or a VPS instead.
 
@@ -57,7 +59,7 @@ npm run deploy
 
 The original `RateLimitDurableObject` class has been recovered from the deployed Worker and restored as a live SQLite-backed export and `RATE_LIMITER` binding. Do not add a `deleted` tombstone unless you intentionally want to permanently delete that namespace's data.
 
-The deployment target is the existing `kestrel-desk` Worker, which preserves its current URL and Durable Object namespace.
+The deployment target is the existing `kestrel-jd` Worker at `https://kestrel-jd.krenkinchou.workers.dev`, which preserves its current URL and Durable Object namespaces.
 
 Open the public Worker URL on a phone or computer, then select **Get started** and sign in with Google or register with Email/Password. Friends can use the shared live market feed while the owner laptop, MT5, bridge, and tunnel remain online. Firebase verification protects API calls; it does not limit how much each user can spend or send.
 

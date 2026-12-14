@@ -12,7 +12,7 @@
     "lint": "tsc --noEmit",
     "test:mt5-bridge": "node --import tsx --test tests/mt5BridgeProxy.test.ts",
     "test:auth": "node --import tsx --test tests/firebaseAuth.test.ts tests/serverAuth.test.ts",
-    "deploy": "vite build && wrangler deploy",
+    "deploy": "vite build && wrangler deploy --keep-vars",
     "dev:cf": "vite build && wrangler dev"
   },
   "dependencies": {
