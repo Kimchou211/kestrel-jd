@@ -11,6 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:mt5-bridge": "node --import tsx --test tests/mt5BridgeProxy.test.ts",
+    "test:auth": "node --import tsx --test tests/firebaseAuth.test.ts tests/serverAuth.test.ts",
     "deploy": "vite build && wrangler deploy",
     "dev:cf": "vite build && wrangler dev"
   },
@@ -26,6 +27,7 @@
     "eslint": "^10.16.0",
     "express": "^4.21.2",
     "firebase": "^13.4.0",
+    "jose": "^6.3.1",
     "lightweight-charts": "^5.3.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",

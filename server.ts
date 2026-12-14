@@ -25,6 +25,7 @@ import {
   STYLE_TIMEFRAMES,
   SYMBOL_SPECS,
 } from './src/server/marketEngine.ts';
+import { verifyFirebaseIdToken } from './src/server/firebaseAuth.ts';
 import { proxyMt5BridgeRequest } from './src/server/mt5BridgeProxy.ts';
 import type {
   BacktestSimulationResult,
@@ -40,6 +41,19 @@ import type {
 
 const app = express();
 app.use(express.json({ limit: '4mb' }));
+
+const PUBLIC_API_PATHS = new Set(['/api/health']);
+app.use('/api', async (req, res, next) => {
+  const path = req.originalUrl.split('?')[0];
+  if (PUBLIC_API_PATHS.has(path)) return next();
+
+  const authStatus = await verifyFirebaseIdToken(req.get('Authorization'));
+  if (authStatus === 'authenticated') return next();
+  if (authStatus === 'unavailable') {
+    return res.status(503).json({ error: 'Authentication verification is temporarily unavailable.' });
+  }
+  return res.status(401).json({ error: 'A verified Google or email account is required.' });
+});
 
 app.all(['/api/mt5-bridge', '/api/mt5-bridge/*'], async (req, res) => {
   const remoteAddress = req.socket.remoteAddress || '';

@@ -1,12 +1,14 @@
-# Kestrel Desk: Cloudflare, invited users, and shared MT5
+# Kestrel Desk: public registration, Cloudflare, and shared MT5
 
-The Cloudflare Worker serves the app and proxies authorized MT5 requests to the owner's Windows laptop. The browser never receives the bridge token, can never choose a terminal executable or switch the MT5 account, and receives no account login, broker server, balance, or equity.
+The app is public on its `workers.dev` URL. Anyone can create an account with Google or Email/Password; no invitation list or custom domain is required. The backend verifies Firebase ID tokens before allowing API access. Email/Password accounts must verify their email first.
 
-## Important: restrict the Worker before inviting anyone
+## Enable public sign-in
 
-In Cloudflare Dashboard, open **Workers & Pages → kestrel-jd → Access → Protect this Worker behind Access**. Select **All traffic** and create an allow policy containing only your friends' email addresses. Do not share the Worker URL until this is enabled. This protects the UI and backend routes together, including shared Neon data, AI requests, and Telegram alerts.
+In Firebase Console → **Authentication → Sign-in method**, enable **Google** and **Email/Password**. Under **Authentication → Settings → Authorized domains**, add the Worker's hostname, for example `kestrel-jd.krenkinchou.workers.dev`.
 
-Friends may still need to sign in to the app's Firebase authentication separately. Anyone you invite can use the owner's configured AI quota and Telegram bot and can modify shared workspace records.
+Do not protect the Worker with an Access email allowlist. If **Protect this Worker behind Access** was previously enabled, disable it so any Firebase-verified account can reach the app.
+
+All authenticated users share the configured Neon workspace and can use the owner's AI quota, Telegram bot, and live MT5 market feed. They can also change or delete shared workspace records. Public registration allows unknown users to consume API quota, generate Telegram alerts, and modify shared data; there is no per-user usage cap configured in the app.
 
 ## Configure the MT5 bridge token
 
@@ -23,13 +25,13 @@ MT5_BRIDGE_TOKEN=<generated-token>
 MT5_TERMINAL_PATH=C:\Program Files\MetaTrader 5\terminal64.exe
 ```
 
-Use the same token as the Cloudflare Worker Secret named `MT5_BRIDGE_TOKEN` (Workers & Pages → `kestrel-jd` → Settings → Variables and Secrets). Keep it out of the frontend, Git, chat, and messages to invitees. The bridge refuses to start without it.
+Set the same value as the Cloudflare Worker Secret `MT5_BRIDGE_TOKEN` in **Workers & Pages → kestrel-jd → Settings → Variables and Secrets**. Keep it out of the frontend, Git, chat, and messages to users. The bridge refuses to start without it.
 
-The terminal path is configured only on the owner's laptop. The bridge uses the already-open MT5 terminal and does not accept a visitor's account credentials or executable path.
+The terminal path is configured only on the owner's laptop. The bridge uses the already-open MT5 terminal and does not accept a visitor's account credentials or executable path. The app does not return account login, broker server, balance, or equity.
 
 ## Start a temporary Quick Tunnel
 
-Install `cloudflared` using [Cloudflare's Windows instructions](https://developers.cloudflare.com/tunnel/downloads/). Start MT5 and the secured bridge agent on the laptop:
+Install `cloudflared` using [Cloudflare's Windows instructions](https://developers.cloudflare.com/tunnel/downloads/). Start MT5 and the secured bridge agent from the project folder:
 
 ```powershell
 python mt5_bridge_agent.py
@@ -41,7 +43,7 @@ In a second PowerShell window, run:
 cloudflared tunnel --url http://127.0.0.1:8765
 ```
 
-Copy the `https://....trycloudflare.com` URL printed by `cloudflared` into the Worker variable `MT5_TUNNEL_URL` in the Cloudflare dashboard. Do not add a trailing path. Keep both windows open and keep the laptop awake and online.
+Copy the `https://....trycloudflare.com` URL printed by `cloudflared` into the Worker variable `MT5_TUNNEL_URL`. Do not add a trailing path. Keep both windows open and keep the laptop awake and online.
 
 Quick Tunnels are for testing, not production: the hostname is random and changes whenever the tunnel restarts, so update `MT5_TUNNEL_URL` each time. The URL stops working when `cloudflared` exits. They have no uptime guarantee and a 200-in-flight-request limit. If stable, always-on access is needed, use a domain-backed Cloudflare Tunnel or a VPS instead.
 
@@ -53,9 +55,11 @@ Deploy with the repository's existing workflow after resolving any Cloudflare Du
 npm run deploy
 ```
 
-The current Cloudflare account has a provisioned `RateLimitDurableObject` missing from this repository's exports. Do not add a `deleted` tombstone unless you intentionally want to permanently delete that namespace's data. Recover its original class or get explicit approval before retiring it.
+The original `RateLimitDurableObject` class has been recovered from the deployed Worker and restored as a live SQLite-backed export and `RATE_LIMITER` binding. Do not add a `deleted` tombstone unless you intentionally want to permanently delete that namespace's data.
 
-Open the Worker URL on the laptop or phone and sign in through Access. Friends use the same URL and receive the shared live market feed while the owner laptop, MT5, bridge, and tunnel remain online. The bridge only exposes market data and connection status; it does not expose MT5 account details or provide trade execution.
+The deployment target is the existing `kestrel-desk` Worker, which preserves its current URL and Durable Object namespace.
+
+Open the public Worker URL on a phone or computer, then select **Get started** and sign in with Google or register with Email/Password. Friends can use the shared live market feed while the owner laptop, MT5, bridge, and tunnel remain online. Firebase verification protects API calls; it does not limit how much each user can spend or send.
 
 ## Local checks and troubleshooting
 

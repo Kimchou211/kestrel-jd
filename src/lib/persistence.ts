@@ -13,6 +13,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { apiFetch } from './api';
 import type {
   BacktestSimulationResult,
   DeepSignalResult,
@@ -149,7 +150,7 @@ export async function persistSignal(signal: DeepSignalResult, neonConnected = fa
 
   if (neonConnected) {
     try {
-      await fetch('/api/db/signals', {
+      await apiFetch('/api/db/signals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(signal),
@@ -201,7 +202,7 @@ export function loadLocalSignals(): DeepSignalResult[] {
 
 export async function loadSignalsFromNeon(): Promise<DeepSignalResult[]> {
   try {
-    const resp = await fetch('/api/db/signals');
+    const resp = await apiFetch('/api/db/signals');
     if (!resp.ok) return [];
     const data = await resp.json();
     return Array.isArray(data.items) ? data.items : [];
@@ -213,7 +214,7 @@ export async function loadSignalsFromNeon(): Promise<DeepSignalResult[]> {
 export async function loadJournalEntries(neonConnected = false): Promise<JournalEntryRecord[]> {
   if (neonConnected) {
     try {
-      const resp = await fetch('/api/db/journal');
+      const resp = await apiFetch('/api/db/journal');
       if (resp.ok) {
         const data = await resp.json();
         if (Array.isArray(data.items)) {
@@ -276,7 +277,7 @@ export async function saveJournalEntry(
 
   if (neonConnected) {
     try {
-      await fetch('/api/db/journal', {
+      await apiFetch('/api/db/journal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(normalized),
@@ -346,7 +347,7 @@ export async function removeJournalEntry(id: string, neonConnected = false): Pro
 
   if (neonConnected) {
     try {
-      await fetch(`/api/db/journal/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      await apiFetch(`/api/db/journal/${encodeURIComponent(id)}`, { method: 'DELETE' });
     } catch {
       // ignore
     }
@@ -369,7 +370,7 @@ export async function persistBacktestRun(
 ): Promise<void> {
   if (neonConnected) {
     try {
-      await fetch('/api/db/backtests', {
+      await apiFetch('/api/db/backtests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(run),

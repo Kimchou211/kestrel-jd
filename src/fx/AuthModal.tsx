@@ -94,7 +94,7 @@ export const AuthModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <>
             <h2>Verify your email</h2>
             <p className="fx-auth-hint">
-              A verification link is needed for {auth.currentUser?.email} before cloud sync works. Check your inbox and spam folder.
+              Verify {auth.currentUser?.email} before using the app. Check your inbox and spam folder.
             </p>
             <button type="button" className="fx-auth-primary" disabled={busy} onClick={checkVerified}>
               I have verified

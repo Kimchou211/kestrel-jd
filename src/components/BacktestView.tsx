@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Play, ShieldCheck } from 'lucide-react';
 import { Button, Card, Chip, ListBox, Select, Switch, Table } from '@heroui/react';
 import { SYMBOL_SPECS_CLIENT, CLIENT_STYLE_TIMEFRAMES } from '../data/symbols';
+import { apiFetch } from '../lib/api';
 import type { BacktestSimulationResult, TradingStyle } from '../types/trading';
 
 interface BacktestViewProps {
@@ -22,7 +23,7 @@ export const BacktestView: React.FC<BacktestViewProps> = ({ onSaveRun }) => {
     setError(null);
     try {
       const timeframe = CLIENT_STYLE_TIMEFRAMES[style][2];
-      const resp = await fetch('/api/backtest', {
+      const resp = await apiFetch('/api/backtest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ symbol, style, timeframe, lookbackDays, strictMode }),

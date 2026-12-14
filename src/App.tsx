@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { auth } from './lib/firebase';
+import { apiFetch } from './lib/api';
 import {
   applyEnvDefaultsIfUnset,
   loadJournalEntries,
@@ -143,7 +144,7 @@ async function fetchMt5AnalysisSnapshot(
     bars: '140',
     suffix: normalizeMt5SymbolSuffix(symbol, settings.mt5SymbolSuffix),
   });
-  const marketResponse = await fetch(
+  const marketResponse = await apiFetch(
     `${MT5_BRIDGE_PROXY_URL}/mt5/market/${encodeURIComponent(symbol)}?${query.toString()}`
   );
   const marketData = (await marketResponse.json()) as {
@@ -159,7 +160,7 @@ async function fetchMt5AnalysisSnapshot(
     );
   }
 
-  const snapshotResponse = await fetch('/api/mt5/enrich', {
+  const snapshotResponse = await apiFetch('/api/mt5/enrich', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -258,32 +259,21 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePop);
   }, []);
 
-  // Load non-secret .env defaults, Multi-LLM availability, and Neon DB connection status
+  // Load runtime configuration only after Firebase authentication is ready.
   useEffect(() => {
+    if (!user?.emailVerified) {
+      setRuntimeConfig(null);
+      return;
+    }
     let active = true;
     const loadRuntime = async () => {
       try {
-        const resp = await fetch('/api/config/public');
+        const resp = await apiFetch('/api/config/public');
         if (!resp.ok) return;
         const data: PublicRuntimeConfig = await resp.json();
         if (!active) return;
         setRuntimeConfig(data);
         setSettings((prev) => applyEnvDefaultsIfUnset(prev, data));
-
-        if (data.database.neonConnected) {
-          const [neonSignals, neonJournal] = await Promise.all([
-            loadSignalsFromNeon(),
-            loadJournalEntries(true),
-          ]);
-          if (!active) return;
-          if (neonSignals.length > 0) {
-            setRecentSignals(neonSignals);
-            setActiveSignal((curr) => curr || neonSignals[0]);
-          }
-          if (neonJournal.length > 0) {
-            setJournalEntries(neonJournal);
-          }
-        }
       } catch {
         // runtime check fallback
       }
@@ -292,9 +282,13 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.uid]);
 
   useEffect(() => {
+    if (!user?.emailVerified) {
+      mt5AutoConnectStarted.current = false;
+      return;
+    }
     if (!runtimeConfig || mt5ModalOpen || mt5AutoConnectStarted.current) return;
     if (mt5Info.connected) {
       mt5AutoConnectStarted.current = true;
@@ -307,7 +301,7 @@ export default function App() {
 
     const connect = async () => {
       try {
-        const response = await fetch(`${MT5_BRIDGE_PROXY_URL}/mt5/connect`, {
+        const response = await apiFetch(`${MT5_BRIDGE_PROXY_URL}/mt5/connect`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({}),
@@ -337,22 +331,33 @@ export default function App() {
     mt5Info.connected,
     mt5ModalOpen,
     runtimeConfig,
+    user?.uid,
   ]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
+      const verifiedUser = nextUser?.emailVerified ? nextUser : null;
+      setUser(verifiedUser);
       setAuthReady(true);
-      if (nextUser && nextUser.emailVerified) {
+      if (verifiedUser) {
         try {
           await syncUserProfile(settings);
-          const entries = await loadJournalEntries(neonConnected);
+          const [signals, entries] = await Promise.all([
+            neonConnected ? loadSignalsFromNeon() : Promise.resolve([]),
+            loadJournalEntries(neonConnected),
+          ]);
+          if (signals.length > 0) {
+            setRecentSignals(signals);
+            setActiveSignal((current) => current || signals[0]);
+          }
           setJournalEntries(entries);
         } catch {
           // surfaced cleanly
         }
       } else {
-        const entries = await loadJournalEntries(neonConnected);
+        setMt5Info({ connected: false });
+        setWatchlist([]);
+        const entries = await loadJournalEntries(false);
         setJournalEntries(entries);
       }
     });
@@ -360,10 +365,15 @@ export default function App() {
   }, [neonConnected]);
 
   useEffect(() => {
+    if (authReady && !user) setAuthOpen(true);
+  }, [authReady, user]);
+
+  useEffect(() => {
+    if (!user?.emailVerified) return;
     let active = true;
     const loadWatchlist = async () => {
       try {
-        const resp = await fetch('/api/watchlist');
+        const resp = await apiFetch('/api/watchlist');
         if (!resp.ok) return;
         const data = await resp.json();
         if (active && Array.isArray(data.items)) {
@@ -379,7 +389,7 @@ export default function App() {
       active = false;
       clearInterval(t);
     };
-  }, []);
+  }, [user?.uid]);
 
   const fetchMarket = useCallback(
     async (sym: string, sty: TradingStyle, tf: string) => {
@@ -390,12 +400,12 @@ export default function App() {
             bars: '140',
             suffix: normalizeMt5SymbolSuffix(sym, settings.mt5SymbolSuffix || ''),
           });
-          const mt5Resp = await fetch(
+          const mt5Resp = await apiFetch(
             `${MT5_BRIDGE_PROXY_URL}/mt5/market/${encodeURIComponent(sym)}?${qs.toString()}`
           );
           if (mt5Resp.ok) {
             const mt5Data = await mt5Resp.json();
-            const enrichResp = await fetch('/api/mt5/enrich', {
+            const enrichResp = await apiFetch('/api/mt5/enrich', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -421,7 +431,7 @@ export default function App() {
           timeframe: tf,
           mt5Path: settings.mt5TerminalPath || '',
         });
-        const resp = await fetch(`/api/market/${encodeURIComponent(sym)}?${params.toString()}`);
+        const resp = await apiFetch(`/api/market/${encodeURIComponent(sym)}?${params.toString()}`);
         if (!resp.ok) return;
         const data: MarketSnapshot = await resp.json();
         setSnapshot(data);
@@ -438,12 +448,12 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (route !== 'desk') return;
+    if (route !== 'desk' || !user?.emailVerified) return;
     fetchMarket(symbol, style, timeframe);
-  }, [route, symbol, style, timeframe, fetchMarket]);
+  }, [route, symbol, style, timeframe, fetchMarket, user?.uid]);
 
   useEffect(() => {
-    if (route !== 'desk') return;
+    if (route !== 'desk' || !user?.emailVerified) return;
     if (mt5Info.connected) {
       const timer = setInterval(() => {
         fetchMarket(symbol, style, timeframe);
@@ -451,23 +461,47 @@ export default function App() {
       return () => clearInterval(timer);
     }
 
-    const es = new EventSource(
-      `/api/market-stream/${encodeURIComponent(symbol)}?style=${encodeURIComponent(style)}&timeframe=${encodeURIComponent(timeframe)}`
-    );
-    es.onmessage = (event) => {
+    const controller = new AbortController();
+    const streamMarketTicks = async () => {
       try {
-        const tick = JSON.parse(event.data);
-        if (tick?.candle && tick?.bid !== undefined) {
-          setLiveTick({ bid: tick.bid, ask: tick.ask, candle: tick.candle });
+        const response = await apiFetch(
+          `/api/market-stream/${encodeURIComponent(symbol)}?style=${encodeURIComponent(style)}&timeframe=${encodeURIComponent(timeframe)}`,
+          { signal: controller.signal }
+        );
+        if (!response.ok || !response.body) return;
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (!controller.signal.aborted) {
+          const { value, done } = await reader.read();
+          if (done) return;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split(/\r?\n\r?\n/);
+          buffer = blocks.pop() || '';
+          for (const block of blocks) {
+            const dataLine = block.split(/\r?\n/).find((line) => line.startsWith('data:'));
+            if (!dataLine) continue;
+            try {
+              const tick = JSON.parse(dataLine.slice(5).trim());
+              if (tick?.candle && tick?.bid !== undefined) {
+                setLiveTick({ bid: tick.bid, ask: tick.ask, candle: tick.candle });
+              }
+            } catch {
+              // Ignore malformed stream events.
+            }
+          }
         }
       } catch {
-        // ignore parse error
+        if (!controller.signal.aborted) {
+          setLiveTick(null);
+        }
       }
     };
+    void streamMarketTicks();
     return () => {
-      es.close();
+      controller.abort();
     };
-  }, [route, symbol, style, timeframe, mt5Info.connected, fetchMarket]);
+  }, [route, symbol, style, timeframe, mt5Info.connected, fetchMarket, user?.uid]);
 
   const handleStyleChange = (nextStyle: TradingStyle) => {
     setStyle(nextStyle);
@@ -489,6 +523,10 @@ export default function App() {
   // Real 4-stage Wake -> Scan -> Debate -> Published streaming pipeline
   const handleRunAnalysis = async () => {
     if (route !== 'desk') navigate('desk');
+    if (!user?.emailVerified) {
+      setAuthOpen(true);
+      return;
+    }
     setAnalyzing(true);
     setAnalysisError(null);
     setAlertStatus(null);
@@ -504,7 +542,7 @@ export default function App() {
           fetchMt5AnalysisSnapshot(symbol, tf, settings)
         )
       );
-      const resp = await fetch('/api/analyze-stream', {
+      const resp = await apiFetch('/api/analyze-stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -635,7 +673,7 @@ export default function App() {
   const handleDispatchAlert = async (signal: DeepSignalResult) => {
     setAlertStatus('Sending alert...');
     try {
-      const resp = await fetch('/api/alerts/telegram', {
+      const resp = await apiFetch('/api/alerts/telegram', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

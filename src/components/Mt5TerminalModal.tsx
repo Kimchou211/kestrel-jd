@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Button, Chip, Input, Modal, Tooltip } from '@heroui/react';
 import { Check, Copy, Download, PlugZap, Terminal } from 'lucide-react';
 import { MT5_BRIDGE_AGENT_PY } from '../server/mt5BridgeTemplate';
+import { apiFetch } from '../lib/api';
 import type { TraderSettings } from '../lib/persistence';
 
 export interface Mt5LiveConnectionInfo {
@@ -61,7 +62,7 @@ export const Mt5TerminalModal: React.FC<Mt5TerminalModalProps> = ({
     onSaveSettings(nextSettings);
 
     try {
-      const resp = await fetch(`${bridgeUrl}/mt5/connect`, {
+      const resp = await apiFetch(`${bridgeUrl}/mt5/connect`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
