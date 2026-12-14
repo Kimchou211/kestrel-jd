@@ -191,6 +191,55 @@ export async function persistSignal(signal: DeepSignalResult, neonConnected = fa
   }
 }
 
+export async function persistSignalStatus(
+  signal: DeepSignalResult,
+  neonConnected = false
+): Promise<void> {
+  const localSignals = loadLocalSignals();
+  const previous = localSignals.find((item) => item.id === signal.id);
+  const terminalStatuses = new Set(['HIT_TP', 'HIT_SL', 'CLOSED', 'INVALIDATED', 'ARCHIVED']);
+  const signalToPersist = previous && terminalStatuses.has(previous.status)
+    ? previous
+    : {
+      ...signal,
+      entryHitAt: previous?.entryHitAt || signal.entryHitAt,
+      tp1HitAt: previous?.tp1HitAt || signal.tp1HitAt,
+      tp2HitAt: previous?.tp2HitAt || signal.tp2HitAt,
+      slHitAt: previous?.slHitAt || signal.slHitAt,
+    };
+
+  try {
+    const updated = [
+      signalToPersist,
+      ...localSignals.filter((item) => item.id !== signal.id),
+    ].slice(0, 25);
+    localStorage.setItem(LOCAL_SIGNALS_KEY, JSON.stringify(updated));
+  } catch {
+    // Keep remote persistence available when local storage is unavailable.
+  }
+
+  const errors: string[] = [];
+  if (neonConnected) {
+    try {
+      const response = await apiFetch('/api/db/signals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(signalToPersist),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null) as { error?: string } | null;
+        throw new Error(data?.error || `Signal status save failed (${response.status}).`);
+      }
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : 'Failed to save signal status to Neon.');
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new Error(errors.join(' '));
+  }
+}
+
 export function loadLocalSignals(): DeepSignalResult[] {
   try {
     const raw = localStorage.getItem(LOCAL_SIGNALS_KEY);

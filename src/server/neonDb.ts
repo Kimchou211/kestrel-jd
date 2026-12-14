@@ -227,8 +227,16 @@ export async function upsertNeonSignal(signal: DeepSignalResult): Promise<void> 
       $14, $15, $16, $17, $18, $19::jsonb, $20, $21::timestamptz
     )
     ON CONFLICT (id) DO UPDATE SET
-      status = EXCLUDED.status,
-      payload = EXCLUDED.payload
+      status = CASE
+        WHEN kestrel_signals.status IN ('HIT_TP', 'HIT_SL', 'CLOSED', 'INVALIDATED', 'ARCHIVED')
+          THEN kestrel_signals.status
+        ELSE EXCLUDED.status
+      END,
+      payload = CASE
+        WHEN kestrel_signals.status IN ('HIT_TP', 'HIT_SL', 'CLOSED', 'INVALIDATED', 'ARCHIVED')
+          THEN kestrel_signals.payload
+        ELSE EXCLUDED.payload
+      END
     `,
     [
       signal.id,

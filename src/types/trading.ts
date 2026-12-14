@@ -140,7 +140,14 @@ export interface DeepSignalResult {
   invalidationReason: string;
   executiveThesis: string;
   selfLearningApplied: string;
-  status: 'ACTIVE' | 'HIT_TP' | 'HIT_SL' | 'INVALIDATED' | 'ARCHIVED';
+  status: 'ACTIVE' | 'HIT_TP' | 'HIT_SL' | 'INVALIDATED' | 'ARCHIVED' | 'CLOSED';
+  entryHitAt?: string;
+  tp1HitAt?: string;
+  tp2HitAt?: string;
+  slHitAt?: string;
+  closedAt?: string;
+  closePrice?: number;
+  closeReason?: 'TP2' | 'SL' | 'MANUAL';
   createdAt: string;
   markers: ChartAnnotationMarker[];
   zones: PriceZone[];

@@ -7,6 +7,7 @@ import { RecentSignalCard } from './SignalCard';
 interface SignalGridProps {
   signals: DeepSignalResult[];
   onSelect: (signal: DeepSignalResult) => void;
+  onCloseSignal: (signal: DeepSignalResult) => void;
 }
 
 type PageItem = number | 'start-ellipsis' | 'end-ellipsis';
@@ -26,7 +27,7 @@ const getPageItems = (currentPage: number, totalPages: number): PageItem[] => {
   return [1, 'start-ellipsis', currentPage - 1, currentPage, currentPage + 1, 'end-ellipsis', totalPages];
 };
 
-export const SignalGrid: React.FC<SignalGridProps> = ({ signals, onSelect }) => {
+export const SignalGrid: React.FC<SignalGridProps> = ({ signals, onSelect, onCloseSignal }) => {
   const prefersReduced = useReducedMotion();
   const [page, setPage] = useState(1);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -82,7 +83,7 @@ export const SignalGrid: React.FC<SignalGridProps> = ({ signals, onSelect }) => 
                   ease: [0.16, 1, 0.3, 1],
                 }}
               >
-                <RecentSignalCard signal={signal} onSelect={onSelect} />
+                <RecentSignalCard signal={signal} onSelect={onSelect} onCloseSignal={onCloseSignal} />
               </motion.div>
             ))}
           </motion.div>

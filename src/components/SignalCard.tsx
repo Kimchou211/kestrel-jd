@@ -23,6 +23,7 @@ import { SYMBOL_SPECS_CLIENT } from '../data/symbols';
 interface RecentSignalCardProps {
   signal: DeepSignalResult;
   onSelect: (signal: DeepSignalResult) => void;
+  onCloseSignal: (signal: DeepSignalResult) => void;
 }
 
 const timeframeDetails = (timeframe: string): { value: number; unit: string } | undefined => {
@@ -88,19 +89,36 @@ const formatSignalDate = (value: string): { date: string; time: string } | null 
   return { date: formattedDate, time: formattedTime };
 };
 
-const signalOutcome = (signal: DeepSignalResult) => {
-  switch (signal.status) {
-    case 'HIT_TP':
-      return { label: 'TP Hit', className: 'is-tp' };
-    case 'HIT_SL':
-      return { label: 'SL Hit', className: 'is-sl' };
-    case 'INVALIDATED':
-      return { label: 'Invalidated', className: 'is-invalidated' };
-    case 'ACTIVE':
-      return { label: 'Running', className: 'is-running' };
-    default:
-      return null;
+const signalOutcomes = (signal: DeepSignalResult) => {
+  const outcomes: { label: string; className: string }[] = [];
+  if (signal.direction === 'NO_TRADE') {
+    return [{ label: 'No trade', className: 'is-closed' }];
   }
+  if (signal.entryHitAt) outcomes.push({ label: 'Entry hit', className: 'is-entry' });
+  if (signal.tp1HitAt) outcomes.push({ label: 'TP1 hit', className: 'is-tp' });
+
+  if (signal.tp2HitAt || signal.status === 'HIT_TP') {
+    outcomes.push({
+      label: signal.closeReason === 'TP2' ? 'TP2 hit · Closed' : 'TP hit',
+      className: 'is-tp',
+    });
+  } else if (signal.status === 'HIT_SL') {
+    outcomes.push({ label: 'SL hit · Closed', className: 'is-sl' });
+  } else if (signal.status === 'CLOSED') {
+    outcomes.push({ label: 'Closed', className: 'is-closed' });
+  } else if (signal.status === 'INVALIDATED') {
+    outcomes.push({ label: 'Invalidated', className: 'is-invalidated' });
+  } else if (signal.status === 'ARCHIVED') {
+    outcomes.push({ label: 'Archived', className: 'is-closed' });
+  }
+
+  if (signal.status === 'ACTIVE') {
+    outcomes.push({
+      label: signal.entryHitAt ? 'Running' : 'Waiting for entry',
+      className: 'is-running',
+    });
+  }
+  return outcomes;
 };
 
 const SignalCoin: React.FC<{ symbol: string }> = ({ symbol }) => {
@@ -120,7 +138,11 @@ const SignalCoin: React.FC<{ symbol: string }> = ({ symbol }) => {
   );
 };
 
-export const RecentSignalCard: React.FC<RecentSignalCardProps> = ({ signal, onSelect }) => {
+export const RecentSignalCard: React.FC<RecentSignalCardProps> = ({
+  signal,
+  onSelect,
+  onCloseSignal,
+}) => {
   const prefersReduced = useReducedMotion();
   const cautions = Array.isArray(signal.cautionTags)
     ? signal.cautionTags.filter((caution) => caution.trim().length > 0)
@@ -139,7 +161,7 @@ export const RecentSignalCard: React.FC<RecentSignalCardProps> = ({ signal, onSe
   const sourceLabel = source?.toLowerCase() === 'desk' ? 'DESK' : source;
   const timeframe = displayTimeframe(signal.primaryTimeframe);
   const timeframeInMinutes = timeframeMinutes(signal.primaryTimeframe);
-  const outcome = signalOutcome(signal);
+  const outcomes = signalOutcomes(signal);
   const entry = formatSignalPrice(signal.symbol, signal.entry);
   const target1 = formatSignalPrice(signal.symbol, signal.takeProfit1);
   const target2 = formatSignalPrice(signal.symbol, signal.takeProfit2);
@@ -148,7 +170,7 @@ export const RecentSignalCard: React.FC<RecentSignalCardProps> = ({ signal, onSe
   const articleLabel = [
     `${signal.symbol} ${directionLabel}`,
     signal.primaryTimeframe,
-    outcome?.label,
+    ...outcomes.map((outcome) => outcome.label),
   ].filter(Boolean).join(', ');
 
   return (
@@ -261,26 +283,65 @@ export const RecentSignalCard: React.FC<RecentSignalCardProps> = ({ signal, onSe
           </div>
         )}
 
-        {(openedAt || signal.status === 'ACTIVE') && (
+        {(openedAt || signal.entryHitAt || signal.closedAt ||
+          (signal.status === 'ACTIVE' && signal.direction !== 'NO_TRADE')) && (
           <div className="k-signal-timestamps">
             {openedAt && (
               <div className="k-signal-time-row">
-                <span>Opened</span>
+                <span>Signal</span>
                 <strong>{openedAt.date} · {openedAt.time} <span>UTC</span></strong>
               </div>
             )}
-            {signal.status === 'ACTIVE' && (
+            {signal.entryHitAt && (
+              <div className="k-signal-time-row">
+                <span>Entry hit</span>
+                <strong>{formatSignalDate(signal.entryHitAt)?.time || '—'} <span>UTC</span></strong>
+              </div>
+            )}
+            {signal.status === 'ACTIVE' && signal.direction !== 'NO_TRADE' && (
+              <div className="k-signal-time-row">
+                <span>Tracking</span>
+                <strong className="k-signal-open-state">
+                  <i aria-hidden="true" />
+                  {signal.entryHitAt ? 'Open' : 'Waiting for entry'}
+                </strong>
+              </div>
+            )}
+            {signal.closedAt && (
               <div className="k-signal-time-row">
                 <span>Closed</span>
-                <strong className="k-signal-open-state"><i aria-hidden="true" />Open</strong>
+                <strong>
+                  {formatSignalDate(signal.closedAt)?.time || '—'} <span>UTC</span>
+                  {signal.closePrice !== undefined && (
+                    <> · {formatSignalPrice(signal.symbol, signal.closePrice)}</>
+                  )}
+                </strong>
               </div>
             )}
           </div>
         )}
 
-        {outcome && (
+        {outcomes.length > 0 && (
           <div className="k-signal-card-footer">
-            <span className={`k-signal-outcome ${outcome.className}`}>{outcome.label}</span>
+            {outcomes.map((outcome) => (
+              <span className={`k-signal-outcome ${outcome.className}`} key={outcome.label}>
+                {outcome.label}
+              </span>
+            ))}
+            {signal.status === 'ACTIVE' && signal.direction !== 'NO_TRADE' && (
+              <button
+                type="button"
+                className="k-signal-close-button"
+                title="Stop tracking only; no order is placed."
+                aria-label={`Close tracking for ${signal.symbol} signal`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onCloseSignal(signal);
+                }}
+              >
+                Close
+              </button>
+            )}
           </div>
         )}
       </div>

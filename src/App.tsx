@@ -5,7 +5,7 @@ import { AnalysisLoader } from './fx/AnalysisLoader';
 import { CursorGlow } from './fx/CursorGlow';
 import { PageLoader } from './fx/PageLoader';
 import { AuthModal } from './fx/AuthModal';
-import { Button, Chip, Toast } from '@heroui/react';
+import { Button, Chip, Toast, toast } from '@heroui/react';
 import {
   ChevronRight,
   Cpu,
@@ -23,12 +23,14 @@ import {
   loadSignalsFromNeon,
   persistBacktestRun,
   persistSignal,
+  persistSignalStatus,
   removeJournalEntry,
   saveJournalEntry,
   saveLocalSettings,
   syncUserProfile,
   type TraderSettings,
 } from './lib/persistence';
+import { closeSignalManually, updateSignalFromQuote, type SignalQuote } from './lib/signalTracking';
 import { CLIENT_STYLE_TIMEFRAMES, SYMBOL_SPECS_CLIENT } from './data/symbols';
 import { HomePage, type AppRoute } from './components/HomePage';
 import { AppHeader } from './components/AppHeader';
@@ -242,6 +244,7 @@ export default function App() {
   });
   const [recentSignals, setRecentSignals] = useState<DeepSignalResult[]>(() => loadLocalSignals());
   const [journalEntries, setJournalEntries] = useState<JournalEntryRecord[]>([]);
+  const signalQuotesRef = useRef<Record<string, SignalQuote>>({});
 
   const [analyzing, setAnalyzing] = useState(false);
   const [stages, setStages] = useState<Record<IntelligenceStage, IntelligenceStageUpdate | null>>(INITIAL_STAGES);
@@ -455,6 +458,98 @@ export default function App() {
   );
 
   useEffect(() => {
+    if (!user?.emailVerified || !mt5Info.connected) return;
+    const activeSignals = recentSignals.filter(
+      (signal) => signal.status === 'ACTIVE' && signal.direction !== 'NO_TRADE'
+    );
+    if (activeSignals.length === 0) return;
+
+    let active = true;
+    let polling = false;
+    const pollSignalQuotes = async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        const symbols = [...new Set(activeSignals.map((signal) => signal.symbol))];
+        const results = await Promise.all(symbols.map(async (symbol) => {
+          const query = new URLSearchParams({
+            timeframe: 'M1',
+            bars: '1',
+            suffix: normalizeMt5SymbolSuffix(symbol, settings.mt5SymbolSuffix || ''),
+          });
+          try {
+            const response = await apiFetch(
+              `${MT5_BRIDGE_PROXY_URL}/mt5/market/${encodeURIComponent(symbol)}?${query.toString()}`
+            );
+            if (!response.ok) return null;
+            const data = await response.json() as { bid?: number; ask?: number };
+            if (
+              typeof data.bid !== 'number' ||
+              typeof data.ask !== 'number' ||
+              !Number.isFinite(data.bid) ||
+              !Number.isFinite(data.ask)
+            ) {
+              return null;
+            }
+            return { symbol, quote: { bid: data.bid, ask: data.ask } };
+          } catch {
+            return null;
+          }
+        }));
+        if (!active) return;
+
+        const quotes = new Map(
+          results.filter((result): result is { symbol: string; quote: SignalQuote } => result !== null)
+            .map(({ symbol, quote }) => [symbol, quote])
+        );
+        for (const [symbol, quote] of quotes) {
+          signalQuotesRef.current[symbol] = quote;
+        }
+
+        const timestamp = new Date().toISOString();
+        const changedSignals = activeSignals
+          .map((signal) => {
+            const quote = quotes.get(signal.symbol);
+            return quote ? updateSignalFromQuote(signal, quote, timestamp) : signal;
+          })
+          .filter((signal, index) => signal !== activeSignals[index]);
+        if (changedSignals.length === 0) return;
+
+        const changedById = new Map(changedSignals.map((signal) => [signal.id, signal]));
+        setRecentSignals((current) => current.map((signal) => {
+          if (signal.status !== 'ACTIVE') return signal;
+          return changedById.get(signal.id) || signal;
+        }));
+        setActiveSignal((current) => current?.status === 'ACTIVE'
+          ? changedById.get(current.id) || current
+          : current);
+
+        const saves = await Promise.allSettled(
+          changedSignals.map((signal) => persistSignalStatus(signal, neonConnected))
+        );
+        if (saves.some((save) => save.status === 'rejected')) {
+          toast.danger('A signal outcome was detected, but its status could not be saved to all storage.');
+        }
+      } finally {
+        polling = false;
+      }
+    };
+
+    void pollSignalQuotes();
+    const timer = window.setInterval(() => void pollSignalQuotes(), 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [
+    mt5Info.connected,
+    neonConnected,
+    recentSignals,
+    settings.mt5SymbolSuffix,
+    user?.uid,
+  ]);
+
+  useEffect(() => {
     if (route !== 'desk' || !user?.emailVerified) return;
     fetchMarket(symbol, style, timeframe);
   }, [route, symbol, style, timeframe, fetchMarket, user?.uid]);
@@ -638,6 +733,25 @@ export default function App() {
     await handleSaveSettings({ ...settings, llmProvider });
   };
 
+  const handleCloseRecentSignal = useCallback(async (signal: DeepSignalResult) => {
+    const closedSignal = closeSignalManually(
+      signal,
+      signalQuotesRef.current[signal.symbol],
+      new Date().toISOString()
+    );
+    if (closedSignal === signal) return;
+
+    setRecentSignals((current) => current.map((item) =>
+      item.id === signal.id ? closedSignal : item
+    ));
+    setActiveSignal((current) => current?.id === signal.id ? closedSignal : current);
+    try {
+      await persistSignalStatus(closedSignal, neonConnected);
+    } catch {
+      toast.danger('The signal was closed locally, but its status could not be saved to all storage.');
+    }
+  }, [neonConnected]);
+
   const handleToggleStrictMode = async () => {
     await handleSaveSettings({ ...settings, strictMode: !settings.strictMode });
   };
@@ -731,6 +845,7 @@ export default function App() {
           neonConnected={neonConnected}
           onNavigate={navigate}
           onSelectSignal={handleSelectRecentSignal}
+          onCloseSignal={handleCloseRecentSignal}
           onSignIn={handleSignIn}
           onSignOut={handleSignOut}
           onOpenSettings={() => setSettingsOpen(true)}

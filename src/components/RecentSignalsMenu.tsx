@@ -10,6 +10,7 @@ interface RecentSignalsProps {
   signals: DeepSignalResult[];
   route: AppRoute;
   onSelect: (signal: DeepSignalResult) => void;
+  onCloseSignal: (signal: DeepSignalResult) => void;
   onViewAll: () => void;
 }
 
@@ -19,6 +20,7 @@ export const RecentSignalsMenu: React.FC<RecentSignalsProps> = ({
   signals,
   route,
   onSelect,
+  onCloseSignal,
   onViewAll,
 }) => {
   const prefersReduced = useReducedMotion();
@@ -108,6 +110,7 @@ export const RecentSignalsMenu: React.FC<RecentSignalsProps> = ({
                 <div>
                   <h2>Recent signals</h2>
                   <p>{signals.length} total signals</p>
+                  <p>Live MT5 tracking while the app is open · No orders placed</p>
                 </div>
                 <div className="k-signal-panel-actions">
                   <a href="/desk" className="k-signal-view-all" onClick={viewAll}>View all</a>
@@ -121,7 +124,7 @@ export const RecentSignalsMenu: React.FC<RecentSignalsProps> = ({
                   </button>
                 </div>
               </header>
-              <SignalGrid signals={signals} onSelect={selectSignal} />
+              <SignalGrid signals={signals} onSelect={selectSignal} onCloseSignal={onCloseSignal} />
             </motion.section>
           </motion.div>
         )}

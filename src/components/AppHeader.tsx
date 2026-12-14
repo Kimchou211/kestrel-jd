@@ -41,6 +41,7 @@ interface AppHeaderProps {
   neonConnected: boolean;
   onNavigate: (route: AppRoute) => void;
   onSelectSignal: (signal: DeepSignalResult) => void;
+  onCloseSignal: (signal: DeepSignalResult) => void;
   onSignIn: () => void;
   onSignOut: () => void;
   onOpenSettings: () => void;
@@ -85,6 +86,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   neonConnected,
   onNavigate,
   onSelectSignal,
+  onCloseSignal,
   onSignIn,
   onSignOut,
   onOpenSettings,
@@ -393,6 +395,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             signals={signals}
             route={route}
             onSelect={onSelectSignal}
+            onCloseSignal={onCloseSignal}
             onViewAll={() => navigateTo('desk')}
           />
 
