@@ -118,10 +118,16 @@ export async function ensureNeonSchema(): Promise<boolean> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE (source_id, external_id)
     );
+  `);
+
+  await pool.query(`
     CREATE INDEX IF NOT EXISTS kestrel_news_items_published_at_idx
-      ON kestrel_news_items (published_at DESC);
+    ON kestrel_news_items (published_at DESC)
+  `);
+
+  await pool.query(`
     CREATE INDEX IF NOT EXISTS kestrel_news_items_tags_idx
-      ON kestrel_news_items USING GIN (tags);
+    ON kestrel_news_items USING GIN (tags)
   `);
 
   await pool.query(`
@@ -142,8 +148,11 @@ export async function ensureNeonSchema(): Promise<boolean> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+  `);
+
+  await pool.query(`
     CREATE INDEX IF NOT EXISTS kestrel_economic_events_scheduled_at_idx
-      ON kestrel_economic_events (scheduled_at);
+    ON kestrel_economic_events (scheduled_at)
   `);
 
   await pool.query(`
@@ -171,8 +180,11 @@ export async function ensureNeonSchema(): Promise<boolean> {
       completed_at TIMESTAMPTZ,
       UNIQUE (event_id, symbol)
     );
+  `);
+
+  await pool.query(`
     CREATE INDEX IF NOT EXISTS kestrel_event_analyses_event_id_idx
-      ON kestrel_event_analyses (event_id);
+    ON kestrel_event_analyses (event_id)
   `);
 
   schemaInitialized = true;
