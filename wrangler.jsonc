@@ -1,5 +1,5 @@
 {
-  "name": "kestrel-desk",
+  "name": "kestrel-jd",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -11,6 +11,11 @@
     "run_worker_first": ["/api/*", "/bridge/*"]
   },
   "durable_objects": { "bindings": [{ "name": "CTRADER", "class_name": "CtraderSession" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CtraderSession"] }],
+  "exports": {
+    "CtraderSession": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  },
   "observability": { "enabled": true }
 }

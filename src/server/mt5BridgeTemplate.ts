@@ -27,12 +27,25 @@ except ImportError:
 
 app = FastAPI(title="Kestrel Desk MT5 Bridge", version="1.1.0")
 
+DEFAULT_ALLOWED_ORIGINS = [
+    "https://kestrel-jd.krenkinchou.workers.dev",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:8787",
+    "http://127.0.0.1:8787",
+]
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("MT5_BRIDGE_ALLOWED_ORIGINS", ",".join(DEFAULT_ALLOWED_ORIGINS)).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
 
 TF_MAP = {

@@ -422,6 +422,7 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/config/public', async (_req, res) => {
   const neon = await checkNeonConnection();
+  const configuredBridgeUrl = process.env.MT5_BRIDGE_URL?.trim() || '';
   const payload: PublicRuntimeConfig = {
     defaultProvider: getDefaultLlmProvider(),
     providers: getLlmProviderStatuses(),
@@ -433,7 +434,9 @@ app.get('/api/config/public', async (_req, res) => {
     },
     mt5Defaults: {
       terminalPath: process.env.MT5_TERMINAL_PATH || 'C:\\Program Files\\MetaTrader 5\\terminal64.exe',
-      bridgeUrl: process.env.MT5_BRIDGE_URL || 'http://127.0.0.1:8765',
+      bridgeUrl: /^https?:\/\//i.test(configuredBridgeUrl)
+        ? configuredBridgeUrl
+        : 'http://127.0.0.1:8765',
       accountServer: process.env.MT5_ACCOUNT_SERVER || '',
       symbolSuffix: process.env.MT5_SYMBOL_SUFFIX || '',
     },

@@ -1,39 +1,36 @@
-# ដាក់ Kestrel Desk ឡើង Cloudflare ជាមួយ cTrader
+# ដាក់ Kestrel Desk ឡើង Cloudflare ជាមួយ MetaTrader 5
 
-Frontend, backend និងការភ្ជាប់ cTrader រត់ក្នុង Cloudflare Worker តែមួយ។ Database នៅលើ Neon ដដែល ហើយ Worker ភ្ជាប់ទៅវា។
+Frontend និង backend រត់ក្នុង Cloudflare Worker។ MT5 ភ្ជាប់ពី browser ទៅ bridge agent ដែលរត់លើកុំព្យូទ័រ Windows របស់អ្នក។ Worker មិនអាចចូលទៅ `localhost` របស់កុំព្យូទ័រអ្នកបានទេ។
 
-## ១. យក key ពី cTrader
-1. បង្កើត cTrader ID និង demo account ជាមួយ broker ដែលប្រើ cTrader។
-2. ចូល https://openapi.ctrader.com → Applications → Add new app ហើយរង់ចាំរហូតដល់ app ត្រូវបានអនុម័ត (Active)។
-3. ចម្លង **Client ID** និង **Client Secret**។
-4. ចុច **Playground** ជ្រើស scope **accounts** (អានបានតែប៉ុណ្ណោះ មិនអាច trade) រួចចម្លង **Access Token** និង **Refresh Token**។
-
-## ២. បន្ថែមក្នុង file `.env`
-```
-CTRADER_CLIENT_ID=
-CTRADER_CLIENT_SECRET=
-CTRADER_ACCESS_TOKEN=
-CTRADER_REFRESH_TOKEN=
-CTRADER_ENV=demo
-```
-`NEON_DATABASE_URL`, `GEMINI_API_KEY` និង key ផ្សេងៗដែលមានស្រាប់ ទុកដដែល។
-បើ broker ដាក់ឈ្មោះ symbol មានកន្ទុយ (ឧ. `XAUUSD.r`) បន្ថែម `CTRADER_SYMBOL_SUFFIX=.r`។
-
-## ៣. Deploy (ត្រូវការ Node.js 22 ឡើង)
+## ១. Deploy កម្មវិធី
 ```
 npm install
 npx wrangler login
 npm run deploy
-npx wrangler secret bulk .env
 ```
-បន្ទាប់ពីនោះបើក link `https://kestrel-desk.<ឈ្មោះអ្នក>.workers.dev`។
-Website មិនមាន password ទេ អ្នកមាន link អាចប្រើបាន។
 
-## សាកលើ localhost ឱ្យដូច Cloudflare
+Secrets សម្រាប់ backend ដូចជា `NEON_DATABASE_URL` និង `GEMINI_API_KEY` ត្រូវដាក់ជា **Secret** ក្នុង Cloudflare Dashboard របស់ Worker។ កុំដាក់ MT5 login/password ក្នុង Cloudflare ព្រោះ terminal ដំណើរការនៅលើកុំព្យូទ័ររបស់អ្នក។
+`MT5_BRIDGE_URL` គឺជា **Variable** (មិនមែន Secret) ហើយគួរជា `http://127.0.0.1:8765` សម្រាប់ bridge លើកុំព្យូទ័រដែលកំពុងប្រើ browser។ តម្លៃចាស់ដូចជា `/bridge` នឹងត្រូវមិនអើពើ។
+
+## ២. ភ្ជាប់ MT5 លើ Windows
+1. បើក website ដែលបាន deploy នៅលើ browser និងកុំព្យូទ័រដូចគ្នានឹង MT5។
+2. ក្នុងផ្ទាំង **MT5 Terminal** ទាញយក `mt5_bridge_agent.py`។
+3. បើក MT5 ហើយចូល broker account របស់អ្នក។
+4. ក្នុង PowerShell រត់៖
+```
+pip install MetaTrader5 fastapi uvicorn pandas pydantic python-dotenv
+python mt5_bridge_agent.py
+```
+5. ក្នុង website កំណត់ **MT5 Bridge Endpoint URL** ជា `http://127.0.0.1:8765` រួចចុច **Save Path & Connect MT5**។
+
+ត្រូវទុក MT5 និង bridge agent ឲ្យដំណើរការ ខណៈពេលប្រើព័ត៌មានទីផ្សារផ្ទាល់។ Browser អាចស្នើសុំសិទ្ធិចូល local network; អនុញ្ញាតសម្រាប់ website នេះ។ បើប្រើ browser ផ្សេង ឬកុំព្យូទ័រផ្សេង ត្រូវដំណើរការ bridge លើម៉ាស៊ីននោះដែរ។
+Bridge អនុញ្ញាត browser origin របស់ website ខាងលើតាមលំនាំដើម។ បើប្រើ custom domain សូមកំណត់ `MT5_BRIDGE_ALLOWED_ORIGINS=https://your-domain.example` ក្នុង `.env` លើកុំព្យូទ័រដែលដំណើរការ bridge ហើយ restart agent។ កុំប្រើ `*` សម្រាប់ origin។
+
+## សាកលើ localhost
 ```
 npm run dev:cf
 ```
-បើកតាម http://localhost:8787 (ប្រើ cTrader ដូចគ្នា)។ `npm run dev` ជា version ចាស់ដែលប្រើ MT5។
+បើកតាម http://localhost:8787 ហើយភ្ជាប់ទៅ MT5 bridge ដូចខាងលើ។
 
 ## ៤. Login / Register (Firebase Console)
 - Authentication → Sign-in method → បើក **Email/Password** និង **Google**។
@@ -44,8 +41,7 @@ npm run dev:cf
 - បើប្រើ Self-Host LLM៖ URL ត្រូវចូលបានពី internet (មិនមែន localhost)។
 
 ## ចំណាំ
-- ពាក្យ "MT5" នៅលើ UI មានន័យថា cTrader ក្នុង version លើ Cloudflare។
-- ថ្ងៃសៅរ៍-អាទិត្យ ទីផ្សារមាសបិទ analysis XAUUSD នឹងប្រាប់ថាទិន្នន័យចាស់ (stale)។
+- បើមិនភ្ជាប់ MT5 កម្មវិធីប្រើ synthetic/demo market data មិនមែនតម្លៃ broker ផ្ទាល់ទេ។
 - បើឃើញ error "exceeded CPU" ឬ 1102 ត្រូវប្ដូរទៅ Workers Paid plan។
 - មើល log៖ `npx wrangler tail`
 - កុំ upload file `.env` ទៅ GitHub។

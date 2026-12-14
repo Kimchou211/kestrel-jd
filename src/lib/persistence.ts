@@ -56,7 +56,15 @@ export const DEFAULT_SETTINGS: TraderSettings = {
 export function loadLocalSettings(): TraderSettings {
   try {
     const raw = localStorage.getItem(LOCAL_SETTINGS_KEY);
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
+    if (!raw) return DEFAULT_SETTINGS;
+    const saved = JSON.parse(raw) as Partial<TraderSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...saved,
+      mt5BridgeUrl: saved.mt5BridgeUrl === '/bridge'
+        ? DEFAULT_SETTINGS.mt5BridgeUrl
+        : saved.mt5BridgeUrl || DEFAULT_SETTINGS.mt5BridgeUrl,
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
