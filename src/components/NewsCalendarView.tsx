@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CalendarDays, Clock3, ExternalLink, Newspaper, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import type { DeepSignalResult } from '../types/trading';
 import type {
   EconomicEventWithAnalyses,
   NewsDashboardResponse,
@@ -69,14 +70,35 @@ const EventAnalysis: React.FC<{ event: EconomicEventWithAnalyses }> = ({ event }
               }`}
             >
               {analysis.status === 'completed'
-                ? `${analysis.signal?.direction || 'Signal'} · ${analysis.signal?.confidence ?? 0}%`
+                ? analysis.signal?.direction === 'BUY' &&
+                  analysis.signal.highConviction &&
+                  analysis.signal.confidence >= 72
+                  ? `STRONG BUY · ${analysis.signal.confidence}%`
+                  : analysis.signal?.direction === 'SELL' &&
+                    analysis.signal.highConviction &&
+                    analysis.signal.confidence >= 72
+                    ? `STRONG SELL · ${analysis.signal.confidence}%`
+                    : analysis.signal?.direction === 'NO_TRADE'
+                      ? 'NO TRADE · confirmation needed'
+                      : `${analysis.signal?.direction || 'Signal'} · not strong`
                 : analysis.status}
             </span>
           </div>
           {analysis.signal && (
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-              {analysis.signal.executiveThesis}
-            </p>
+            <>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                {analysis.signal.executiveThesis}
+              </p>
+              <dl className="mt-2 grid gap-1 text-[10px] leading-relaxed text-slate-400 sm:grid-cols-2">
+                <div><dt className="inline text-slate-500">Liquidity draw: </dt><dd className="inline">{analysis.signal.ictAnalysis.liquidityDraw}</dd></div>
+                <div><dt className="inline text-slate-500">Buy/sell-side sweep: </dt><dd className="inline">{analysis.signal.ictAnalysis.sweepDetected}</dd></div>
+                <div><dt className="inline text-slate-500">Displacement: </dt><dd className="inline">{analysis.signal.ictAnalysis.displacement}</dd></div>
+                <div><dt className="inline text-slate-500">MSS / BOS: </dt><dd className="inline">{analysis.signal.ictAnalysis.mssOrBos}</dd></div>
+              </dl>
+              <p className="mt-2 text-[10px] text-amber-200/75">
+                Direction is conditional on the supplied MT5 price structure; this is not a guaranteed news reaction.
+              </p>
+            </>
           )}
           {analysis.error && (
             <p className="mt-1.5 text-xs leading-relaxed text-rose-200">{analysis.error}</p>
@@ -90,7 +112,11 @@ const EventAnalysis: React.FC<{ event: EconomicEventWithAnalyses }> = ({ event }
   );
 };
 
-export const NewsCalendarView: React.FC = () => {
+interface NewsCalendarViewProps {
+  signals: DeepSignalResult[];
+}
+
+export const NewsCalendarView: React.FC<NewsCalendarViewProps> = ({ signals }) => {
   const [data, setData] = useState<NewsDashboardResponse | null>(null);
   const [tag, setTag] = useState<NewsTag | 'All'>('All');
   const [highImpactOnly, setHighImpactOnly] = useState(false);
@@ -144,6 +170,14 @@ export const NewsCalendarView: React.FC = () => {
     () => data?.events.filter((event) => tag === 'All' || event.tags.includes(tag)) || [],
     [data?.events, tag]
   );
+  const resolvedSignals = useMemo(
+    () => signals.filter((signal) => signal.status === 'HIT_TP' || signal.status === 'HIT_SL'),
+    [signals]
+  );
+  const tpSignals = resolvedSignals.filter((signal) => signal.status === 'HIT_TP').length;
+  const signalHitRate = resolvedSignals.length > 0
+    ? Math.round((tpSignals / resolvedSignals.length) * 100)
+    : null;
 
   return (
     <section className="space-y-5">
@@ -164,11 +198,34 @@ export const NewsCalendarView: React.FC = () => {
         </div>
       </div>
 
+      <section className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-white">USD News Analysis · Liquidity Decision</h3>
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">
+              Automatic analysis runs only for verified high-impact events in the 8–10 minute pre-release window, using live MT5 candles and strict ICT/BBMA checks.
+            </p>
+          </div>
+          <div className="rounded-lg border border-white/[0.08] bg-black/20 px-3 py-2 text-right">
+            <p className="text-[10px] uppercase tracking-wide text-slate-500">Recent tracked signals</p>
+            <p className="mt-0.5 text-sm font-semibold text-white">
+              {signalHitRate === null ? 'No resolved sample' : `${signalHitRate}% TP2 hit`}
+            </p>
+            <p className="text-[10px] text-slate-500">
+              {resolvedSignals.length} resolved · {tpSignals} TP2 · {resolvedSignals.length - tpSignals} SL
+            </p>
+          </div>
+        </div>
+        <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
+          This is a small-sample outcome summary of tracked signals, not proof of predictive accuracy or future performance. Strong Buy/Sell is shown only when strict confidence and high-conviction gates pass; otherwise the system stands aside or labels the direction unconfirmed.
+        </p>
+      </section>
+
       <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3 text-xs leading-relaxed text-amber-100/90">
         <div className="flex gap-2">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
           <p>
-            Free official sources currently provide FOMC, GDP, and PCE schedules, but not consensus forecasts. CPI, PPI, and NFP are not automatically scheduled because the official BLS calendar is currently returning HTTP 403 to this environment. No schedule is guessed, and no analysis runs without a verified event time.
+            Free official sources currently provide FOMC, GDP, and PCE schedules, but not consensus forecasts. CPI, Core CPI, PPI, Core PPI, and NFP are not automatically scheduled because the official BLS calendar is currently returning HTTP 403 to this environment. No schedule is guessed, and no analysis runs without a verified event time. Analysis is informational; no trades are executed.
           </p>
         </div>
       </div>

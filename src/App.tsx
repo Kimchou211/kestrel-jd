@@ -244,6 +244,7 @@ export default function App() {
   });
   const [recentSignals, setRecentSignals] = useState<DeepSignalResult[]>(() => loadLocalSignals());
   const [journalEntries, setJournalEntries] = useState<JournalEntryRecord[]>([]);
+  const [loggingSignal, setLoggingSignal] = useState(false);
   const signalQuotesRef = useRef<Record<string, SignalQuote>>({});
 
   const [analyzing, setAnalyzing] = useState(false);
@@ -757,38 +758,53 @@ export default function App() {
   };
 
   const handleLogSignalToJournal = async (signal: DeepSignalResult) => {
-    if (signal.direction === 'NO_TRADE') return;
-    const spec = SYMBOL_SPECS_CLIENT[signal.symbol] || SYMBOL_SPECS_CLIENT.XAUUSD;
-    const riskUsd = (settings.accountBalance * settings.riskPerTradePct) / 100;
-    const stopPips = Math.max(1, Math.abs(signal.entry - signal.stopLoss) / spec.pipSize);
-    const lotSize = Math.max(0.01, Math.round((riskUsd / (stopPips * spec.pipValuePerLot)) * 100) / 100);
-    const now = new Date().toISOString();
+    if (signal.direction === 'NO_TRADE' || loggingSignal) return;
+    const existing = journalEntries.find((entry) => entry.signalId === signal.id);
+    if (existing) {
+      navigate('journal');
+      toast.info('This signal is already in your Journal.');
+      return;
+    }
 
-    const saved = await saveJournalEntry(
-      {
-        id: `jr_${Date.now()}`,
-        signalId: signal.id,
-        symbol: signal.symbol,
-        direction: signal.direction,
-        style: signal.style,
-        entryPrice: signal.entry,
-        stopLoss: signal.stopLoss,
-        takeProfit: signal.takeProfit1,
-        lotSize,
-        outcome: 'OPEN',
-        pnlUsd: 0,
-        rMultiple: 0,
-        bbmaSequence: signal.bbmaAnalysis.currentStage,
-        ictConfluence: `${signal.ictAnalysis.mssOrBos} · ${signal.ictAnalysis.activeArray}`,
-        lessonsLearned: '',
-        createdAt: now,
-        updatedAt: now,
-      },
-      neonConnected
-    );
+    setLoggingSignal(true);
+    try {
+      const spec = SYMBOL_SPECS_CLIENT[signal.symbol] || SYMBOL_SPECS_CLIENT.XAUUSD;
+      const riskUsd = (settings.accountBalance * settings.riskPerTradePct) / 100;
+      const stopPips = Math.max(1, Math.abs(signal.entry - signal.stopLoss) / spec.pipSize);
+      const lotSize = Math.max(0.01, Math.round((riskUsd / (stopPips * spec.pipValuePerLot)) * 100) / 100);
+      const now = new Date().toISOString();
 
-    setJournalEntries((prev) => [saved, ...prev]);
-    navigate('journal');
+      const saved = await saveJournalEntry(
+        {
+          id: `jr_${signal.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+          signalId: signal.id,
+          symbol: signal.symbol,
+          direction: signal.direction,
+          style: signal.style,
+          entryPrice: signal.entry,
+          stopLoss: signal.stopLoss,
+          takeProfit: signal.takeProfit1,
+          lotSize,
+          outcome: 'OPEN',
+          pnlUsd: 0,
+          rMultiple: 0,
+          bbmaSequence: signal.bbmaAnalysis.currentStage,
+          ictConfluence: `${signal.ictAnalysis.mssOrBos} · ${signal.ictAnalysis.activeArray}`,
+          lessonsLearned: '',
+          createdAt: now,
+          updatedAt: now,
+        },
+        neonConnected
+      );
+
+      setJournalEntries((prev) => [saved, ...prev.filter((entry) => entry.id !== saved.id)]);
+      navigate('journal');
+      toast.success('Signal setup added to Journal.');
+    } catch (error) {
+      toast.danger(error instanceof Error ? error.message : 'Could not add this signal to Journal.');
+    } finally {
+      setLoggingSignal(false);
+    }
   };
 
   const handleDispatchAlert = async (signal: DeepSignalResult) => {
@@ -1087,6 +1103,7 @@ export default function App() {
                           strictMode={settings.strictMode}
                           onSendToCalculator={() => navigate('risk')}
                           onLogToJournal={handleLogSignalToJournal}
+                          loggingSignal={loggingSignal}
                           onDispatchAlert={handleDispatchAlert}
                           alertStatus={alertStatus}
                         />
@@ -1131,7 +1148,7 @@ export default function App() {
                   />
                 )}
 
-                {route === 'news' && <NewsCalendarView />}
+                {route === 'news' && <NewsCalendarView signals={recentSignals} />}
                 {route === 'knowledge' && <KnowledgeBaseView />}
                 {route === 'deliverables' && <DeliverablesView />}
               </main>

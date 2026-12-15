@@ -352,9 +352,10 @@ export const RecentSignalCard: React.FC<RecentSignalCardProps> = ({
 interface SignalCardProps {
   signal: DeepSignalResult | null;
   loading: boolean;
+  loggingSignal: boolean;
   strictMode: boolean;
   onSendToCalculator: (signal: DeepSignalResult) => void;
-  onLogToJournal: (signal: DeepSignalResult) => void;
+  onLogToJournal: (signal: DeepSignalResult) => Promise<void>;
   onDispatchAlert: (signal: DeepSignalResult) => void;
   alertStatus: string | null;
 }
@@ -362,6 +363,7 @@ interface SignalCardProps {
 export const SignalTicketPanel: React.FC<SignalCardProps> = ({
   signal,
   loading,
+  loggingSignal,
   strictMode,
   onSendToCalculator,
   onLogToJournal,
@@ -581,9 +583,14 @@ export const SignalTicketPanel: React.FC<SignalCardProps> = ({
           </Button>
         </div>
         {!isNoTrade && (
-          <Button onPress={() => onLogToJournal(signal)} className="desk-cta w-full">
+          <Button
+            type="button"
+            isDisabled={loggingSignal}
+            onPress={() => void onLogToJournal(signal)}
+            className="desk-cta w-full"
+          >
             <BookPlus className="h-3.5 w-3.5" />
-            Log Setup to Journal
+            {loggingSignal ? 'Saving to Journal…' : 'Log Setup to Journal'}
           </Button>
         )}
       </Card.Footer>

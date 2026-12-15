@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, Plus, Trash2, CheckCircle2, XCircle, Brain } from 'lucide-react';
-import { Button, Card, Chip, Input, ListBox, Select, Table } from '@heroui/react';
+import { Button, Card, Chip, Input, ListBox, Select, Table, toast } from '@heroui/react';
 import { SYMBOL_SPECS_CLIENT } from '../data/symbols';
 import type { JournalEntryRecord, TradingStyle } from '../types/trading';
 
@@ -30,6 +30,7 @@ export const JournalView: React.FC<JournalViewProps> = ({
   const [ictConfluence, setIctConfluence] = useState('SSL Sweep + H1 MSS + Bullish FVG + OTE');
   const [lessonsLearned, setLessonsLearned] = useState('');
   const [saving, setSaving] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     const closed = entries.filter((e) => e.outcome !== 'OPEN');
@@ -85,6 +86,19 @@ export const JournalView: React.FC<JournalViewProps> = ({
       pnlUsd: pnl,
       updatedAt: new Date().toISOString(),
     });
+  };
+
+  const runAction = async (key: string, action: () => Promise<void>, successMessage: string) => {
+    if (busyAction) return;
+    setBusyAction(key);
+    try {
+      await action();
+      toast.success(successMessage);
+    } catch (error) {
+      toast.danger(error instanceof Error ? error.message : 'Journal action failed.');
+    } finally {
+      setBusyAction(null);
+    }
   };
 
   return (
@@ -305,15 +319,39 @@ export const JournalView: React.FC<JournalViewProps> = ({
                         <div className="inline-flex items-center gap-1">
                           {entry.outcome === 'OPEN' && (
                             <>
-                              <Button isIconOnly aria-label="Mark win" variant="tertiary" size="sm" onPress={() => handleCloseOpenTrade(entry, 'WIN')}>
+                              <Button
+                                type="button"
+                                isIconOnly
+                                aria-label="Mark win"
+                                isDisabled={busyAction !== null}
+                                variant="tertiary"
+                                size="sm"
+                                onPress={() => void runAction(entry.id, () => handleCloseOpenTrade(entry, 'WIN'), 'Trade marked as win.')}
+                              >
                                 <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                               </Button>
-                              <Button isIconOnly aria-label="Mark loss" variant="tertiary" size="sm" onPress={() => handleCloseOpenTrade(entry, 'LOSS')}>
+                              <Button
+                                type="button"
+                                isIconOnly
+                                aria-label="Mark loss"
+                                isDisabled={busyAction !== null}
+                                variant="tertiary"
+                                size="sm"
+                                onPress={() => void runAction(entry.id, () => handleCloseOpenTrade(entry, 'LOSS'), 'Trade marked as loss.')}
+                              >
                                 <XCircle className="h-4 w-4 text-rose-400" />
                               </Button>
                             </>
                           )}
-                          <Button isIconOnly aria-label="Delete entry" variant="tertiary" size="sm" onPress={() => onDeleteEntry(entry.id)}>
+                          <Button
+                            type="button"
+                            isIconOnly
+                            aria-label="Delete entry"
+                            isDisabled={busyAction !== null}
+                            variant="tertiary"
+                            size="sm"
+                            onPress={() => void runAction(entry.id, () => onDeleteEntry(entry.id), 'Journal entry deleted.')}
+                          >
                             <Trash2 className="h-4 w-4 text-slate-500" />
                           </Button>
                         </div>

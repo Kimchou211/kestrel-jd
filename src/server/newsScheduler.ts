@@ -257,9 +257,11 @@ function macroContext(event: EconomicEvent): string {
   return [
     `Scheduled event: ${event.title}.`,
     `Official scheduled time: ${event.scheduledAt} (${event.timeZone}; ${event.timeBasis}).`,
-    'This is a pre-release market-structure assessment; do not predict the unreleased data.',
+    'This is a pre-release USD-macro context assessment combined with live XAUUSD/BTCUSD price structure; do not predict the unreleased data or assume the event itself implies a direction.',
     'Forecast, previous, and actual values are unavailable from these free official sources; do not invent or infer them.',
-    'Return BUY or SELL only when the supplied live, closed-candle ICT/BBMA evidence meets the existing strict rules; otherwise return NO_TRADE.',
+    'Assess buy-side and sell-side liquidity separately. Name a sweep only when the supplied closed candles show it, and require displacement/MSS or another existing strict ICT/BBMA confirmation before a directional decision.',
+    'Do not claim USD index, yields, inflation expectations, consensus, or cross-asset reactions unless those values are explicitly supplied.',
+    'Return BUY or SELL only when the supplied live, closed-candle ICT/BBMA evidence meets the existing strict rules; otherwise return NO_TRADE rather than forcing a binary call.',
     'This result is informational only. Do not execute or imply that an order was placed.',
   ].join(' ');
 }
