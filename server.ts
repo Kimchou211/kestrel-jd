@@ -14,9 +14,11 @@ import {
   listNewsDashboard,
   listNeonJournal,
   listNeonSignals,
+  upsertEconomicEvents,
   upsertNeonJournal,
   upsertNeonSignal,
 } from './src/server/neonDb.ts';
+import { createManualVerifiedEconomicEvent } from './src/server/newsSources.ts';
 import {
   computeSnapshotFromCandles,
   generateMarketSnapshot,
@@ -496,6 +498,26 @@ app.get('/api/config/public', async (_req, res) => {
 app.get('/api/db/status', async (_req, res) => {
   const status = await checkNeonConnection();
   res.json(status);
+});
+
+app.post('/api/news/manual-event', async (req, res) => {
+  if (!isNeonConfigured()) {
+    return res.status(503).json({ error: 'Neon is required to store a verified manual event.' });
+  }
+  let event;
+  try {
+    event = createManualVerifiedEconomicEvent(req.body);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Invalid verified event details.';
+    return res.status(400).json({ error: message });
+  }
+  try {
+    await upsertEconomicEvents([event]);
+    res.status(201).json({ event });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Could not save the verified event.';
+    res.status(500).json({ error: message });
+  }
 });
 
 app.get('/api/news', async (req, res) => {

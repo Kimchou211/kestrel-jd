@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarDays, Clock3, ExternalLink, Newspaper, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Clock3, ExternalLink, Newspaper, Plus, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { easternTimeToIso } from '../lib/newsEventTime';
 import type { DeepSignalResult } from '../types/trading';
 import type {
   EconomicEventWithAnalyses,
@@ -18,6 +19,8 @@ const NEWS_TAGS: Array<NewsTag | 'All'> = [
   'Regulation',
   'Macro',
 ];
+
+const MANUAL_EVENT_TITLES = ['Core PPI', 'PPI', 'Core CPI', 'CPI', 'NFP', 'FOMC'] as const;
 
 function formatDate(value: string, timeZone?: string): string {
   return new Intl.DateTimeFormat(undefined, {
@@ -123,6 +126,14 @@ export const NewsCalendarView: React.FC<NewsCalendarViewProps> = ({ signals }) =
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [reloadIndex, setReloadIndex] = useState(0);
+  const [showManualEventForm, setShowManualEventForm] = useState(false);
+  const [manualEventTitle, setManualEventTitle] = useState<(typeof MANUAL_EVENT_TITLES)[number]>('Core PPI');
+  const [manualEventTime, setManualEventTime] = useState('');
+  const [manualEventUrl, setManualEventUrl] = useState('');
+  const [savingManualEvent, setSavingManualEvent] = useState(false);
+  const [manualEventError, setManualEventError] = useState<string | null>(null);
+  const [manualEventSuccess, setManualEventSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -164,7 +175,43 @@ export const NewsCalendarView: React.FC<NewsCalendarViewProps> = ({ signals }) =
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [tag, highImpactOnly]);
+  }, [tag, highImpactOnly, reloadIndex]);
+
+  const handleCreateManualEvent = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSavingManualEvent(true);
+    setManualEventError(null);
+    setManualEventSuccess(null);
+    const scheduledAt = easternTimeToIso(manualEventTime);
+    if (!scheduledAt) {
+      setManualEventError('Please enter a valid Eastern Time. Times skipped during the daylight-saving transition are not accepted.');
+      setSavingManualEvent(false);
+      return;
+    }
+
+    try {
+      const response = await apiFetch('/api/news/manual-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: manualEventTitle,
+          scheduledAt,
+          sourceUrl: manualEventUrl,
+        }),
+      });
+      const body = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(body.error || 'Could not save this verified event.');
+      setManualEventSuccess(`${manualEventTitle} saved. The Worker can analyze it in the 8–10 minute pre-release window.`);
+      setManualEventTime('');
+      setManualEventUrl('');
+      setShowManualEventForm(false);
+      setReloadIndex((current) => current + 1);
+    } catch (saveError) {
+      setManualEventError(saveError instanceof Error ? saveError.message : 'Could not save this verified event.');
+    } finally {
+      setSavingManualEvent(false);
+    }
+  };
 
   const events = useMemo(
     () => data?.events.filter((event) => tag === 'All' || event.tags.includes(tag)) || [],
@@ -219,6 +266,75 @@ export const NewsCalendarView: React.FC<NewsCalendarViewProps> = ({ signals }) =
         <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
           This is a small-sample outcome summary of tracked signals, not proof of predictive accuracy or future performance. Strong Buy/Sell is shown only when strict confidence and high-conviction gates pass; otherwise the system stands aside or labels the direction unconfirmed.
         </p>
+      </section>
+
+      <section className="rounded-xl border border-sky-400/20 bg-sky-400/[0.04] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-white">Add verified release time</h3>
+            <p className="mt-1 text-xs text-slate-400">
+              For CPI/PPI/NFP dates missing from the automatic calendar, enter the time and source link from the official BLS release page.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowManualEventForm((open) => !open)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300/25 px-3 py-2 text-xs font-medium text-sky-200 hover:bg-sky-300/10"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {showManualEventForm ? 'Cancel' : 'Add verified event'}
+          </button>
+        </div>
+        {showManualEventForm && (
+          <form onSubmit={handleCreateManualEvent} className="mt-4 grid gap-3 border-t border-white/[0.08] pt-4 sm:grid-cols-2">
+            <label className="space-y-1 text-xs text-slate-400">
+              <span>Release</span>
+              <select
+                value={manualEventTitle}
+                onChange={(event) => setManualEventTitle(event.target.value as (typeof MANUAL_EVENT_TITLES)[number])}
+                className="w-full rounded-lg border border-white/10 bg-[#0B0E14] px-3 py-2 text-slate-100"
+              >
+                {MANUAL_EVENT_TITLES.map((title) => <option key={title} value={title}>{title}</option>)}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-slate-400">
+              <span>Official release time (America/New_York)</span>
+              <input
+                required
+                type="datetime-local"
+                value={manualEventTime}
+                onChange={(event) => setManualEventTime(event.target.value)}
+                className="w-full rounded-lg border border-white/10 bg-[#0B0E14] px-3 py-2 text-slate-100"
+              />
+            </label>
+            <label className="space-y-1 text-xs text-slate-400 sm:col-span-2">
+              <span>Official source URL (BLS for CPI/PPI/NFP; Federal Reserve for FOMC)</span>
+              <input
+                required
+                type="url"
+                value={manualEventUrl}
+                onChange={(event) => setManualEventUrl(event.target.value)}
+                placeholder="https://www.bls.gov/..."
+                className="w-full rounded-lg border border-white/10 bg-[#0B0E14] px-3 py-2 text-slate-100 placeholder:text-slate-600"
+              />
+            </label>
+            <p className="text-[10px] leading-relaxed text-amber-200/75 sm:col-span-2">
+              Use only the date/time published by the linked official source. Save it at least 10 minutes before release; the deployed Worker Cron, Neon, LLM provider, and live MT5 bridge must be available. Saving an event does not place an order.
+            </p>
+            {manualEventError && <p role="alert" className="text-xs text-rose-300 sm:col-span-2">{manualEventError}</p>}
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                disabled={savingManualEvent}
+                className="rounded-lg bg-sky-400/15 px-4 py-2 text-xs font-semibold text-sky-100 disabled:opacity-50"
+              >
+                {savingManualEvent ? 'Saving verified event…' : 'Save event for pre-release analysis'}
+              </button>
+            </div>
+          </form>
+        )}
+        {manualEventSuccess && <p role="status" className="mt-3 text-xs text-emerald-300">{manualEventSuccess}</p>}
+        {manualEventError && !showManualEventForm && <p role="alert" className="mt-3 text-xs text-rose-300">{manualEventError}</p>}
       </section>
 
       <div className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3 text-xs leading-relaxed text-amber-100/90">
@@ -325,6 +441,11 @@ export const NewsCalendarView: React.FC<NewsCalendarViewProps> = ({ signals }) =
                     <span className={`rounded-md border px-2 py-0.5 text-[9px] font-semibold uppercase ${impactClass(event.impact)}`}>
                       {event.impact} impact
                     </span>
+                    {event.sourceId.startsWith('manual-') && (
+                      <span className="rounded-md border border-sky-400/25 bg-sky-400/[0.08] px-2 py-0.5 text-[9px] font-semibold uppercase text-sky-200">
+                        Manually verified
+                      </span>
+                    )}
                     <h4 className="mt-2 text-sm font-semibold text-slate-100">{event.title}</h4>
                   </div>
                   <span className="shrink-0 rounded-lg border border-violet-400/20 bg-violet-400/[0.07] px-2.5 py-1.5 text-[11px] font-semibold text-violet-200">

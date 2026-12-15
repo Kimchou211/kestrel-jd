@@ -1,12 +1,48 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  createManualVerifiedEconomicEvent,
   FEDERAL_RESERVE_RSS,
   parseBeaReleaseSchedule,
   parseFedFomcCalendar,
   isWithinPreEventWindow,
   parseOfficialRss,
 } from '../src/server/newsSources.ts';
+
+test('creates manual verified PPI events only from an official future BLS release URL', () => {
+  const now = new Date('2026-12-15T10:00:00.000Z');
+  const event = createManualVerifiedEconomicEvent({
+    title: 'Core PPI',
+    scheduledAt: '2026-12-16T13:30:00.000Z',
+    sourceUrl: 'https://www.bls.gov/schedule/news_release/ppi.htm',
+  }, now);
+
+  assert.equal(event.id, 'manual-bls-core-ppi-2026-12-16');
+  assert.equal(event.timeZone, 'America/New_York');
+  assert.equal(event.impact, 'high');
+  assert.deepEqual(event.tags, ['Inflation', 'Macro']);
+  assert.equal(event.forecast, null);
+});
+
+test('rejects unverified domains and invalid or expired manual event times', () => {
+  const now = new Date('2026-12-15T10:00:00.000Z');
+  const validTime = '2026-12-16T13:30:00.000Z';
+  assert.throws(() => createManualVerifiedEconomicEvent({
+    title: 'Core PPI',
+    scheduledAt: validTime,
+    sourceUrl: 'https://example.com/ppi',
+  }, now), /must link to bls\.gov/);
+  assert.throws(() => createManualVerifiedEconomicEvent({
+    title: 'Core PPI',
+    scheduledAt: '2026-02-31T13:30:00.000Z',
+    sourceUrl: 'https://www.bls.gov/schedule/news_release/ppi.htm',
+  }, now), /valid event time/);
+  assert.throws(() => createManualVerifiedEconomicEvent({
+    title: 'Core PPI',
+    scheduledAt: '2026-12-14T13:30:00.000Z',
+    sourceUrl: 'https://www.bls.gov/schedule/news_release/ppi.htm',
+  }, now), /must be in the future/);
+});
 
 test('parses relevant official RSS items and rejects links outside the source domain', () => {
   const xml = `

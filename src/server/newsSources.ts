@@ -26,6 +26,99 @@ export const SEC_RSS: RssSource = {
   allowedDomain: 'sec.gov',
 };
 
+export const MANUAL_MACRO_EVENT_TITLES = [
+  'Core PPI',
+  'PPI',
+  'Core CPI',
+  'CPI',
+  'NFP',
+  'FOMC',
+] as const;
+
+export function createManualVerifiedEconomicEvent(
+  input: unknown,
+  now = new Date()
+): EconomicEvent {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    throw new Error('A verified event object is required.');
+  }
+  const record = input as Record<string, unknown>;
+  if (!MANUAL_MACRO_EVENT_TITLES.some((title) => title === record.title)) {
+    throw new Error('Choose a supported high-impact macro event.');
+  }
+  if (typeof record.scheduledAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(record.scheduledAt)) {
+    throw new Error('Provide a valid event time with an explicit timezone.');
+  }
+  const scheduledAt = new Date(record.scheduledAt);
+  if (!Number.isFinite(scheduledAt.getTime()) || scheduledAt.toISOString() !== record.scheduledAt) {
+    throw new Error('Provide a valid event time with an explicit timezone.');
+  }
+  if (scheduledAt <= now) {
+    throw new Error('The verified event time must be in the future.');
+  }
+  if (scheduledAt.getTime() > now.getTime() + 90 * 24 * 60 * 60 * 1000) {
+    throw new Error('The event time must be within the next 90 days.');
+  }
+  if (typeof record.sourceUrl !== 'string' || record.sourceUrl.length > 2048) {
+    throw new Error('A source URL from the official release agency is required.');
+  }
+
+  let sourceUrl: URL;
+  try {
+    sourceUrl = new URL(record.sourceUrl);
+  } catch {
+    throw new Error('The official source URL is invalid.');
+  }
+  if (
+    sourceUrl.protocol !== 'https:' ||
+    sourceUrl.username ||
+    sourceUrl.password ||
+    sourceUrl.search ||
+    sourceUrl.hash
+  ) {
+    throw new Error('Use a clean HTTPS URL from the official release agency.');
+  }
+
+  const title = record.title as typeof MANUAL_MACRO_EVENT_TITLES[number];
+  const isFomc = title === 'FOMC';
+  const allowedHosts = isFomc
+    ? new Set(['federalreserve.gov', 'www.federalreserve.gov'])
+    : new Set(['bls.gov', 'www.bls.gov']);
+  if (!allowedHosts.has(sourceUrl.hostname.toLowerCase())) {
+    throw new Error(isFomc
+      ? 'FOMC events must link to federalreserve.gov.'
+      : 'PPI, CPI, and NFP events must link to bls.gov.');
+  }
+  if (sourceUrl.pathname === '/' || sourceUrl.pathname.length < 2) {
+    throw new Error('Link to the official release schedule or release page, not just the agency homepage.');
+  }
+
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const utcDate = scheduledAt.toISOString().slice(0, 10);
+  const inflationEvent = title.includes('PPI') || title.includes('CPI');
+  return {
+    id: `manual-${isFomc ? 'fed' : 'bls'}-${slug}-${utcDate}`,
+    title: `${title} · verified manual schedule`,
+    sourceId: isFomc ? 'manual-fed' : 'manual-bls',
+    sourceName: isFomc
+      ? 'Federal Reserve · verified manual schedule'
+      : 'U.S. Bureau of Labor Statistics · verified manual schedule',
+    sourceUrl: sourceUrl.toString(),
+    scheduledAt: scheduledAt.toISOString(),
+    timeZone: 'America/New_York',
+    timeBasis: 'official_source',
+    impact: 'high',
+    tags: isFomc
+      ? ['Fed', 'Macro']
+      : inflationEvent
+        ? ['Inflation', 'Macro']
+        : ['Employment', 'Macro'],
+    forecast: null,
+    previous: null,
+    actual: null,
+  };
+}
+
 const FED_CALENDAR_URL = 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm';
 const BEA_SCHEDULE_URL = 'https://apps.bea.gov/API/signup/release_dates.json';
 const MONTHS: Record<string, number> = {
