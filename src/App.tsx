@@ -1130,7 +1130,8 @@ export default function App() {
                   <JournalView
                     entries={journalEntries}
                     onSaveEntry={async (entry) => {
-                      const saved = await saveJournalEntry(entry, neonConnected);
+                      const exists = journalEntries.some((item) => item.id === entry.id);
+                      const saved = await saveJournalEntry(entry, neonConnected, exists);
                       setJournalEntries((prev) => [saved, ...prev.filter((e) => e.id !== saved.id)]);
                     }}
                     onDeleteEntry={async (id) => {

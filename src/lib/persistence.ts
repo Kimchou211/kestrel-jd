@@ -310,7 +310,8 @@ export async function loadJournalEntries(neonConnected = false): Promise<Journal
 
 export async function saveJournalEntry(
   entry: JournalEntryRecord,
-  neonConnected = false
+  neonConnected = false,
+  existingEntry = false
 ): Promise<JournalEntryRecord> {
   const cleanId = entry.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
   const normalized: JournalEntryRecord = { ...entry, id: cleanId };
@@ -342,8 +343,7 @@ export async function saveJournalEntry(
   const path = `journalEntries/${cleanId}`;
   try {
     const ref = doc(db, 'journalEntries', cleanId);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
+    if (!existingEntry) {
       await setDoc(ref, {
         id: cleanId,
         userId: user.uid,
