@@ -30,6 +30,7 @@ import {
 } from './src/server/marketEngine.ts';
 import { verifyFirebaseIdToken } from './src/server/firebaseAuth.ts';
 import { proxyMt5BridgeRequest } from './src/server/mt5BridgeProxy.ts';
+import { capTakeProfitDistances } from './src/server/targetLevels.ts';
 import type {
   BacktestSimulationResult,
   CandleBar,
@@ -300,7 +301,7 @@ DECISION REQUIREMENTS:
 4. Do not treat the currently forming candle as confirmation. The closedOHLC arrays contain the latest closed bars; currentBid/currentAsk are live reference prices.
 5. ICT/BBMA candidate markers and zones are not supplied as verified facts. Derive claims from the supplied closed OHLC and BBMA values; never invent levels, sweeps, FVGs, MSS, or sequence stages.
 6. Market structure: keep HTF bias, MTF structure, and LTF trigger distinct. If a valid candidate is a countertrend setup, identify that risk rather than automatically rejecting it.
-7. Give realistic levels near ${ltfSnapshot.bid}, to ${spec.digits} decimal places. For BUY require stopLoss < entry < takeProfit1 < takeProfit2 and invalidation <= stopLoss; for SELL reverse the inequalities.
+7. Give realistic levels near ${ltfSnapshot.bid}, to ${spec.digits} decimal places. Choose TP1 at the nearest reasonable opposing liquidity/structure objective and TP2 at the next objective; avoid distant full-range draws when nearer structure exists. TP1 should generally be near 1.5R (up to 1.8R in Strict Mode), and TP2 should generally be near 2R (up to 2.5R in Strict Mode), subject to visible market structure. If no reasonable target exists, explain the limitation rather than inventing a level. For BUY require stopLoss < entry < takeProfit1 < takeProfit2 and invalidation <= stopLoss; for SELL reverse the inequalities.
 8. Explain the best opposing case in debateTranscript. List only material contradictions that invalidate or weaken the selected playbook; do not call an unqualified secondary playbook a contradiction.
 9. Apply the numeric 72% confidence and 1:1.8 R:R gates only when Strict Mode is ENABLED. Never increase confidence or invent a setup just to produce a trade.`;
 
@@ -326,12 +327,22 @@ DECISION REQUIREMENTS:
   let finalConvictionLabel =
     parsed.convictionLabel || (finalHighConviction ? 'High Conviction Setup' : 'Qualified Setup');
 
-  const parsedLevels = {
+  const rawParsedLevels = {
     entry: Number(parsed.entry),
     stopLoss: Number(parsed.stopLoss),
     takeProfit1: Number(parsed.takeProfit1),
     takeProfit2: Number(parsed.takeProfit2),
     invalidation: Number(parsed.invalidation),
+  };
+  const parsedLevels = {
+    ...rawParsedLevels,
+    ...capTakeProfitDistances(
+      finalDirection,
+      rawParsedLevels,
+      spec.pipSize,
+      spec.digits,
+      strictMode
+    ),
   };
   const levelsAreFiniteAndPositive = Object.values(parsedLevels).every(
     (price) => Number.isFinite(price) && price > 0
