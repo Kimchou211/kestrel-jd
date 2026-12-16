@@ -90,9 +90,8 @@ export async function runIntelligencePipeline(
     style?: TradingStyle;
     strictMode?: boolean;
     llmProvider?: LlmProviderId;
-    mt5TerminalPath?: string;
     journalLessons?: string[];
-    liveMt5Snapshots?: MarketSnapshot[];
+    liveMarketSnapshots?: MarketSnapshot[];
     macroEventContext?: string;
   },
   onStage?: (event: IntelligenceStageUpdate) => void
@@ -102,20 +101,19 @@ export async function runIntelligencePipeline(
     style = 'Intraday',
     strictMode = true,
     llmProvider,
-    mt5TerminalPath = process.env.MT5_TERMINAL_PATH || '',
     journalLessons = [],
-    liveMt5Snapshots,
+    liveMarketSnapshots,
     macroEventContext,
   } = input;
 
   const validStyle: TradingStyle = ['Scalping', 'Intraday', 'Swing'].includes(style) ? style : 'Intraday';
   const tfs = STYLE_TIMEFRAMES[validStyle];
   const spec = SYMBOL_SPECS[symbol] || SYMBOL_SPECS.XAUUSD;
-  if (!liveMt5Snapshots) {
-    throw new Error('Live MT5 data is required for analysis. Connect the MT5 bridge; demo prices cannot produce signals.');
+  if (!liveMarketSnapshots) {
+    throw new Error('Live cTrader market data is required for analysis. Demo prices cannot produce signals.');
   }
   const liveSnapshotsByTimeframe = new Map(
-    liveMt5Snapshots.map((snapshot) => [snapshot.timeframe, snapshot])
+    liveMarketSnapshots.map((snapshot) => [snapshot.timeframe, snapshot])
   );
   const intervalSeconds: Record<string, number> = {
     M5: 300,
@@ -130,7 +128,7 @@ export async function runIntelligencePipeline(
       const interval = intervalSeconds[timeframe];
       const lastClosed = snapshot?.candles[snapshot.candles.length - 2];
       if (
-        !snapshot?.mt5TerminalState.connected ||
+        !snapshot?.marketFeedState.connected ||
         snapshot.symbol.toUpperCase() !== spec.symbol ||
         snapshot.candles.length < 30 ||
         !Number.isFinite(snapshot.atr) ||
@@ -166,7 +164,7 @@ export async function runIntelligencePipeline(
     })
   ) {
     throw new Error(
-      `Live MT5 data is missing, invalid, or stale for ${tfs.join(', ')}. Refresh the bridge and try again.`
+      `Live cTrader data is missing, invalid, or stale for ${tfs.join(', ')}. Refresh and try again.`
     );
   }
   const liveQuotes = tfs.map((timeframe) => liveSnapshotsByTimeframe.get(timeframe)!);
@@ -175,7 +173,7 @@ export async function runIntelligencePipeline(
     spec.pipSize * 5
   );
   if (Math.max(...liveQuotes.map((snapshot) => snapshot.bid)) - Math.min(...liveQuotes.map((snapshot) => snapshot.bid)) > quoteTolerance) {
-    throw new Error('MT5 quotes changed too much while loading timeframes. Refresh and rerun analysis.');
+    throw new Error('cTrader quotes changed too much while loading timeframes. Refresh and rerun analysis.');
   }
 
   // STAGE 1: WAKE
@@ -197,9 +195,9 @@ export async function runIntelligencePipeline(
     stage: 'wake',
     status: 'done',
     summary: `${ltfSnapshot.session} session locked · ${tfs.join('/')} active`,
-    detail: ltfSnapshot.mt5TerminalState.connected
-      ? `MT5 Terminal verified (${ltfSnapshot.mt5TerminalState.terminalPath}) · ${lessonsCount} journal lessons loaded`
-      : `Live MT5 data unavailable · ${lessonsCount} journal lessons loaded`,
+    detail: ltfSnapshot.marketFeedState.connected
+      ? `cTrader Open API verified · ${lessonsCount} journal lessons loaded`
+      : `Live cTrader data unavailable · ${lessonsCount} journal lessons loaded`,
     timestamp: Date.now(),
   });
 
@@ -227,16 +225,16 @@ export async function runIntelligencePipeline(
     };
     return {
       timeframe: snap.timeframe,
-      source: snap.mt5TerminalState.connected
-        ? `MT5 Terminal (${snap.mt5TerminalState.terminalPath})`
+      source: snap.marketFeedState.connected
+        ? 'cTrader Open API broker candles'
         : 'Synthetic/demo feed (not broker market data)',
       currentBid: snap.bid,
       currentAsk: snap.ask,
       lastClosedCandle: recent[recent.length - 1],
       atr: snap.atr,
       bbmaIndicators: bbmaNow,
-      volumeNote: snap.mt5TerminalState.connected
-        ? 'Candle volume is MT5 tick volume, not centralized traded volume or order-book delta.'
+      volumeNote: snap.marketFeedState.connected
+        ? 'cTrader-reported candle volume; it is not centralized traded volume or order-book delta.'
         : 'Synthetic demo volume; do not infer real order flow.',
       closedOHLC: recent.map((c) => ({
         o: c.open,
@@ -252,9 +250,9 @@ export async function runIntelligencePipeline(
     stage: 'scan',
     status: 'done',
     summary: `Loaded closed-candle evidence for ${tfs.join(' / ')}`,
-    detail: ltfSnapshot.mt5TerminalState.connected
-      ? 'Using MT5 candles and computed BBMA indicators; candidate ICT structures are assessed from OHLC.'
-      : 'Using synthetic demo candles. Connect MT5 for analysis of broker market data.',
+    detail: ltfSnapshot.marketFeedState.connected
+      ? 'Using cTrader candles and computed BBMA indicators; candidate ICT structures are assessed from OHLC.'
+      : 'Using synthetic demo candles. Connect cTrader for analysis of broker market data.',
     timestamp: Date.now(),
   });
 
@@ -279,7 +277,7 @@ export async function runIntelligencePipeline(
 
   const analysisPrompt = `Analyze the supplied market data for ${spec.symbol} (${spec.displayName}), Trading Style: ${validStyle}, Strict Mode: ${strictMode ? 'ENABLED (72% confidence and 1:1.8 R:R minimum)' : 'DISABLED (do not apply numeric confidence or R:R thresholds)'}.
 Current Session: ${ltfSnapshot.session}
-Data Feed Source: ${ltfSnapshot.mt5TerminalState.connected ? `MetaTrader 5 broker candles (${ltfSnapshot.mt5TerminalState.terminalPath})` : 'SYNTHETIC DEMO DATA — not live market prices'}
+Data Feed Source: ${ltfSnapshot.marketFeedState.connected ? 'cTrader Open API broker candles' : 'SYNTHETIC DEMO DATA — not live market prices'}
 Current Bid/Ask: ${ltfSnapshot.bid} / ${ltfSnapshot.ask} (Spread: ${ltfSnapshot.spreadPips} pips, PipSize: ${spec.pipSize}, Digits: ${spec.digits})
 ${macroEventContext ? `\nMACRO EVENT CONTEXT:\n${macroEventContext}\n` : ''}
 
@@ -365,7 +363,7 @@ DECISION REQUIREMENTS:
     if (!levelsAreFiniteAndPositive || !levelsAreOrdered) {
       executionValidationMessage = 'The AI returned invalid or directionally inconsistent price levels. No trade levels are published.';
     } else if (Math.abs(parsedLevels.entry - ltfSnapshot.bid) > maximumEntryDistance) {
-      executionValidationMessage = `The AI entry (${parsedLevels.entry}) is too far from the live MT5 price (${ltfSnapshot.bid}); the proposed signal was rejected.`;
+      executionValidationMessage = `The AI entry (${parsedLevels.entry}) is too far from the live cTrader price (${ltfSnapshot.bid}); the proposed signal was rejected.`;
     }
     if (executionValidationMessage) {
       finalDirection = 'NO_TRADE';
@@ -487,12 +485,6 @@ app.get('/api/config/public', async (_req, res) => {
       neonConfigured: neon.configured,
       neonConnected: neon.connected,
       envHint: 'NEON_DATABASE_URL',
-    },
-    mt5Defaults: {
-      terminalPath: '',
-      bridgeUrl: '/api/mt5-bridge',
-      accountServer: '',
-      symbolSuffix: process.env.MT5_SYMBOL_SUFFIX || '',
     },
     deskDefaults: {
       strictMode: (process.env.DEFAULT_STRICT_MODE || 'true').toLowerCase() !== 'false',
@@ -632,62 +624,44 @@ app.post('/api/db/backtests', async (req, res) => {
 });
 
 app.get('/api/watchlist', (_req, res) => {
-  const items = Object.keys(SYMBOL_SPECS).map((sym) => {
-    const snap = generateMarketSnapshot(sym, 'Intraday', 'M15');
-    const prev = snap.candles[Math.max(0, snap.candles.length - 12)];
-    const changePct = prev ? ((snap.bid - prev.close) / prev.close) * 100 : 0;
-    return {
-      symbol: snap.symbol,
-      displayName: snap.displayName,
-      category: snap.category,
-      bid: snap.bid,
-      ask: snap.ask,
-      digits: snap.digits,
-      spreadPips: snap.spreadPips,
-      changePct: Math.round(changePct * 100) / 100,
-      session: snap.session,
-    };
-  });
-  res.json({ session: getActiveSession(), items });
+  res.status(503).json({ error: 'The live cTrader watchlist is available through the Cloudflare Worker.' });
 });
 
 app.get('/api/market/:symbol', (req, res) => {
   const symbol = (req.params.symbol || 'XAUUSD').toUpperCase();
   const style = (req.query.style as TradingStyle) || 'Intraday';
   const timeframe = req.query.timeframe as string | undefined;
-  const mt5Path = req.query.mt5Path as string | undefined;
-
-  const snapshot = generateMarketSnapshot(symbol, style, timeframe, mt5Path);
+  const snapshot = generateMarketSnapshot(symbol, style, timeframe);
   res.json(snapshot);
 });
 
-app.post('/api/mt5/enrich', (req, res) => {
+app.post(['/api/market/enrich', '/api/mt5/enrich'], (req, res) => {
   try {
-    const { symbol, timeframe, candles, mt5TerminalPath, mt5Server, bid, ask } = req.body as {
+    const { symbol, timeframe, candles, provider, environment, bid, ask } = req.body as {
       symbol: string;
       timeframe: string;
       candles: CandleBar[];
-      mt5TerminalPath?: string;
-      mt5Server?: string;
+      provider?: string;
+      environment?: string;
       bid?: number;
       ask?: number;
     };
     if (!Array.isArray(candles) || candles.length === 0) {
-      return res.status(400).json({ error: 'MT5 candles array is required.' });
+      return res.status(400).json({ error: 'Market candles array is required.' });
     }
     const snapshot = computeSnapshotFromCandles({
       symbol: (symbol || 'XAUUSD').toUpperCase(),
       timeframe: timeframe || 'M15',
       candles,
-      mt5TerminalPath,
-      mt5Connected: true,
-      mt5Server: mt5Server || 'MT5 Local Bridge',
+      feedConnected: true,
+      feedProvider: provider || 'cTrader Open API',
+      feedEnvironment: environment || '',
       bidOverride: bid,
       askOverride: ask,
     });
     res.json(snapshot);
   } catch (err) {
-    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to enrich MT5 data' });
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to enrich market data' });
   }
 });
 

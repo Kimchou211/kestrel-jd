@@ -30,14 +30,14 @@ interface MenuItem {
   label: string;
   icon: React.ReactNode;
   route?: AppRoute;
-  action?: 'settings' | 'mt5' | 'signOut';
+  action?: 'settings' | 'feed' | 'signOut';
 }
 
 interface AppHeaderProps {
   route: AppRoute;
   user: User | null;
   signals: DeepSignalResult[];
-  mt5Connected: boolean;
+  marketConnected: boolean;
   neonConnected: boolean;
   onNavigate: (route: AppRoute) => void;
   onSelectSignal: (signal: DeepSignalResult) => void;
@@ -45,7 +45,7 @@ interface AppHeaderProps {
   onSignIn: () => void;
   onSignOut: () => void;
   onOpenSettings: () => void;
-  onOpenMt5: () => void;
+  onOpenFeed: () => void;
 }
 
 const PRODUCTS: MenuItem[] = [
@@ -66,7 +66,7 @@ const NAV_ITEMS: Record<SectionGroup, MenuItem[]> = {
   docs: DOCS,
   resources: [
     { label: 'Settings', icon: <Settings />, action: 'settings' },
-    { label: 'MT5 Terminal', icon: <PlugZap />, action: 'mt5' },
+    { label: 'cTrader Market Feed', icon: <PlugZap />, action: 'feed' },
   ],
 };
 
@@ -82,7 +82,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   route,
   user,
   signals,
-  mt5Connected,
+  marketConnected,
   neonConnected,
   onNavigate,
   onSelectSignal,
@@ -90,7 +90,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onSignIn,
   onSignOut,
   onOpenSettings,
-  onOpenMt5,
+  onOpenFeed,
 }) => {
   const prefersReduced = useReducedMotion();
   const [activeMenu, setActiveMenu] = useState<MenuGroup | null>(null);
@@ -173,7 +173,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const openAction = (action: MenuItem['action']) => {
     closeMenus();
     if (action === 'settings') onOpenSettings();
-    if (action === 'mt5') onOpenMt5();
+    if (action === 'feed') onOpenFeed();
     if (action === 'signOut') onSignOut();
   };
 
@@ -282,7 +282,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 {NAV_ITEMS[group].map(renderMenuItem)}
                 {group === 'resources' && (
                   <div className="k-nav-panel-status" role="none">
-                    <span><i className={`k-nav-status-dot ${mt5Connected ? 'is-connected' : ''}`} />MT5 {mt5Connected ? 'Connected' : 'Offline'}</span>
+                    <span><i className={`k-nav-status-dot ${marketConnected ? 'is-connected' : ''}`} />cTrader {marketConnected ? 'Connected' : 'Offline'}</span>
                     <span><i className={`k-nav-status-dot ${neonConnected ? 'is-connected' : ''}`} />Neon {neonConnected ? 'Connected' : 'Offline'}</span>
                   </div>
                 )}
@@ -334,7 +334,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               ))}
               {group === 'resources' && (
                 <div className="k-nav-mobile-status">
-                  <span><i className={`k-nav-status-dot ${mt5Connected ? 'is-connected' : ''}`} />MT5 {mt5Connected ? 'Connected' : 'Offline'}</span>
+                  <span><i className={`k-nav-status-dot ${marketConnected ? 'is-connected' : ''}`} />cTrader {marketConnected ? 'Connected' : 'Offline'}</span>
                   <span><i className={`k-nav-status-dot ${neonConnected ? 'is-connected' : ''}`} />Neon {neonConnected ? 'Connected' : 'Offline'}</span>
                 </div>
               )}
@@ -383,8 +383,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
         <div className="k-nav-right">
           <div className="k-nav-statuses" aria-label="Connection status">
-            <span title={`MT5 ${mt5Connected ? 'connected' : 'offline'}`} aria-label={`MT5 ${mt5Connected ? 'connected' : 'offline'}`}>
-              <i className={`k-nav-status-dot ${mt5Connected ? 'is-connected' : ''}`} />
+            <span title={`cTrader ${marketConnected ? 'connected' : 'offline'}`} aria-label={`cTrader ${marketConnected ? 'connected' : 'offline'}`}>
+              <i className={`k-nav-status-dot ${marketConnected ? 'is-connected' : ''}`} />
             </span>
             <span title={`Neon ${neonConnected ? 'connected' : 'offline'}`} aria-label={`Neon ${neonConnected ? 'connected' : 'offline'}`}>
               <i className={`k-nav-status-dot ${neonConnected ? 'is-connected' : ''}`} />

@@ -99,7 +99,7 @@ const EventAnalysis: React.FC<{ event: EconomicEventWithAnalyses }> = ({ event }
                 <div><dt className="inline text-slate-500">MSS / BOS: </dt><dd className="inline">{analysis.signal.ictAnalysis.mssOrBos}</dd></div>
               </dl>
               <p className="mt-2 text-[10px] text-amber-200/75">
-                Direction is conditional on the supplied MT5 price structure; this is not a guaranteed news reaction.
+                Direction is conditional on the supplied cTrader price structure; this is not a guaranteed news reaction.
               </p>
             </>
           )}
@@ -250,7 +250,7 @@ export const NewsCalendarView: React.FC<NewsCalendarViewProps> = ({ signals }) =
           <div>
             <h3 className="text-sm font-semibold text-white">USD News Analysis · Liquidity Decision</h3>
             <p className="mt-1 text-xs leading-relaxed text-slate-400">
-              Automatic analysis runs only for verified high-impact events in the 8–10 minute pre-release window, using live MT5 candles and strict ICT/BBMA checks.
+              Automatic analysis runs only for verified high-impact events in the 8–10 minute pre-release window, using live cTrader candles and strict ICT/BBMA checks.
             </p>
           </div>
           <div className="rounded-lg border border-white/[0.08] bg-black/20 px-3 py-2 text-right">
@@ -319,7 +319,7 @@ export const NewsCalendarView: React.FC<NewsCalendarViewProps> = ({ signals }) =
               />
             </label>
             <p className="text-[10px] leading-relaxed text-amber-200/75 sm:col-span-2">
-              Use only the date/time published by the linked official source. Save it at least 10 minutes before release; the deployed Worker Cron, Neon, LLM provider, and live MT5 bridge must be available. Saving an event does not place an order.
+              Use only the date/time published by the linked official source. Save it at least 10 minutes before release; the deployed Worker Cron, Neon, LLM provider, and cTrader Open API must be available. Saving an event does not place an order.
             </p>
             {manualEventError && <p role="alert" className="text-xs text-rose-300 sm:col-span-2">{manualEventError}</p>}
             <div className="sm:col-span-2">

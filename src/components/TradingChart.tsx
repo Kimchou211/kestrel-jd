@@ -21,9 +21,8 @@ interface TradingChartProps {
   activeTimeframe: string;
   onTimeframeChange: (tf: string) => void;
   availableTimeframes: string[];
-  mt5Connected: boolean;
-  mt5Path: string;
-  onOpenMt5Modal: () => void;
+  marketConnected: boolean;
+  onOpenFeedInfo: () => void;
 }
 
 export const TradingChart: React.FC<TradingChartProps> = ({
@@ -33,9 +32,8 @@ export const TradingChart: React.FC<TradingChartProps> = ({
   activeTimeframe,
   onTimeframeChange,
   availableTimeframes,
-  mt5Connected,
-  mt5Path,
-  onOpenMt5Modal,
+  marketConnected,
+  onOpenFeedInfo,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -322,15 +320,15 @@ export const TradingChart: React.FC<TradingChartProps> = ({
         <Button
           variant="tertiary"
           size="sm"
-          onPress={onOpenMt5Modal}
+          onPress={onOpenFeedInfo}
           className="max-w-full justify-start gap-2 px-0 font-mono text-[11px] text-slate-300"
         >
-          <Chip size="sm" variant="soft" color={mt5Connected ? 'success' : 'default'}>
-            {mt5Connected ? 'Connected' : 'Offline'}
+          <Chip size="sm" variant="soft" color={marketConnected ? 'success' : 'default'}>
+            {marketConnected ? 'Connected' : 'Offline'}
           </Chip>
           <Terminal className="h-3 w-3 text-slate-400" />
           <span className="truncate max-w-[260px]">
-            {mt5Connected ? `MT5 Live: ${mt5Path}` : `Live Stream · MT5 Path: ${mt5Path}`}
+            cTrader Open API · {marketConnected ? 'Live market feed' : 'Check server credentials'}
           </span>
         </Button>
       </Card.Footer>

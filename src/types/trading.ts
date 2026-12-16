@@ -21,12 +21,6 @@ export interface PublicRuntimeConfig {
     neonConnected: boolean;
     envHint: string;
   };
-  mt5Defaults: {
-    terminalPath: string;
-    bridgeUrl: string;
-    accountServer: string;
-    symbolSuffix: string;
-  };
   deskDefaults: {
     strictMode: boolean;
     accountBalance: number;
@@ -178,12 +172,12 @@ export interface MarketSnapshot {
   };
   detectedMarkers: ChartAnnotationMarker[];
   detectedZones: PriceZone[];
-  mt5TerminalState: {
+  marketFeedState: {
     connected: boolean;
-    terminalPath: string;
-    accountServer: string;
+    provider: string;
+    environment: string;
     latencyMs: number;
-    mode: 'LIVE_SYNTHETIC_FEED' | 'MT5_BRIDGE_READY';
+    mode: 'LIVE_SYNTHETIC_FEED' | 'CTRADER_OPEN_API';
   };
 }
 

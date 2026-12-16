@@ -28,7 +28,7 @@ const STAGE_ORDER: {
     id: 'wake',
     index: '01',
     label: 'Wake',
-    defaultSub: 'Session lock, MT5 feed & journal memory',
+    defaultSub: 'Session lock, cTrader feed & journal memory',
     icon: <Power className="h-3.5 w-3.5" />,
   },
   {

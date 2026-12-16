@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Cpu, Database, Terminal } from 'lucide-react';
+import { Bell, Cpu, Database } from 'lucide-react';
 import { Button, Chip, Input, Modal } from '@heroui/react';
 import type { TraderSettings } from '../lib/persistence';
 import type { PublicRuntimeConfig } from '../types/trading';
@@ -106,27 +106,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
             <span className="font-mono text-[11px] text-slate-400">NEON_DATABASE_URL</span>
-          </div>
-
-          {/* MT5 Terminal Path (loaded from .env defaults) */}
-          <div className="space-y-2 border-t border-white/[0.07] pt-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 font-semibold text-slate-200">
-                <Terminal className="h-4 w-4 text-accent" />
-                <span>MetaTrader 5 Terminal Path (MT5_TERMINAL_PATH)</span>
-              </div>
-            </div>
-            <Input
-              fullWidth
-              type="text"
-              value={draft.mt5TerminalPath}
-              onChange={(e) => setDraft({ ...draft, mt5TerminalPath: e.target.value })}
-              placeholder="C:\Program Files\MetaTrader 5\terminal64.exe"
-              className="font-mono text-slate-200"
-            />
-            <p className="text-slate-500">
-              Initialized from server <span className="font-mono text-slate-400">.env</span> (`MT5_TERMINAL_PATH` & `MT5_BRIDGE_URL`).
-            </p>
           </div>
 
           {/* Telegram & Web Push Alerts */}

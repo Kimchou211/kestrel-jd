@@ -15,7 +15,6 @@ import {
   computeSnapshotFromCandles,
   STYLE_TIMEFRAMES,
 } from './marketEngine.ts';
-import { proxyMt5BridgeRequest } from './mt5BridgeProxy.ts';
 import {
   FEDERAL_RESERVE_RSS,
   parseBeaReleaseSchedule,
@@ -38,9 +37,11 @@ const MARKET_DATA_BARS = 140;
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export interface NewsSchedulerEnvironment {
-  mt5TunnelUrl?: string;
-  mt5BridgeToken?: string;
-  mt5SymbolSuffix?: string;
+  getMarket: (
+    symbol: string,
+    timeframe: string,
+    count: number
+  ) => Promise<SchedulerMarketPayload>;
 }
 
 interface SourceDefinition {
@@ -51,7 +52,7 @@ interface SourceDefinition {
   sync: () => Promise<number>;
 }
 
-interface BridgeMarketPayload {
+export interface SchedulerMarketPayload {
   candles: CandleBar[];
   bid: number;
   ask: number;
@@ -59,60 +60,6 @@ interface BridgeMarketPayload {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unexpected source synchronization error.';
-}
-
-function normalizeSymbolSuffix(symbol: string, suffix: string): string {
-  const trimmedSuffix = suffix.trim();
-  return trimmedSuffix.slice(0, symbol.length).toUpperCase() === symbol.toUpperCase()
-    ? trimmedSuffix.slice(symbol.length)
-    : trimmedSuffix;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function parseBridgeMarketPayload(value: unknown): BridgeMarketPayload | null {
-  if (!isRecord(value) || !Array.isArray(value.candles)) return null;
-  const candles: CandleBar[] = [];
-  for (const candle of value.candles) {
-    if (
-      !isRecord(candle) ||
-      typeof candle.time !== 'number' ||
-      !Number.isFinite(candle.time) ||
-      typeof candle.open !== 'number' ||
-      !Number.isFinite(candle.open) ||
-      typeof candle.high !== 'number' ||
-      !Number.isFinite(candle.high) ||
-      typeof candle.low !== 'number' ||
-      !Number.isFinite(candle.low) ||
-      typeof candle.close !== 'number' ||
-      !Number.isFinite(candle.close) ||
-      typeof candle.volume !== 'number' ||
-      !Number.isFinite(candle.volume)
-    ) {
-      return null;
-    }
-    candles.push({
-      time: candle.time,
-      open: candle.open,
-      high: candle.high,
-      low: candle.low,
-      close: candle.close,
-      volume: candle.volume,
-    });
-  }
-  if (
-    typeof value.bid !== 'number' ||
-    !Number.isFinite(value.bid) ||
-    typeof value.ask !== 'number' ||
-    !Number.isFinite(value.ask) ||
-    value.bid <= 0 ||
-    value.ask < value.bid
-  ) {
-    return null;
-  }
-  return { candles, bid: value.bid, ask: value.ask };
 }
 
 async function fetchText(url: string, accept: string): Promise<string> {
@@ -212,40 +159,18 @@ async function fetchLiveSnapshots(
 ): Promise<MarketSnapshot[]> {
   const timeframes = STYLE_TIMEFRAMES.Intraday;
   const snapshots = await Promise.all(timeframes.map(async (timeframe) => {
-    const sourceUrl = new URL(
-      `/api/mt5-bridge/mt5/market/${encodeURIComponent(symbol)}`,
-      'https://kestrel-internal.invalid'
-    );
-    sourceUrl.searchParams.set('timeframe', timeframe);
-    sourceUrl.searchParams.set('bars', String(MARKET_DATA_BARS));
-    sourceUrl.searchParams.set(
-      'suffix',
-      normalizeSymbolSuffix(symbol, environment.mt5SymbolSuffix || '')
-    );
-    const response = await proxyMt5BridgeRequest(
-      sourceUrl.toString(),
-      'GET',
-      environment.mt5TunnelUrl,
-      environment.mt5BridgeToken,
-      true
-    );
-    const responseBody = await response.json().catch(() => null);
-    const payload = parseBridgeMarketPayload(responseBody);
-    if (!response.ok || !payload || payload.candles.length < 30) {
-      const detail =
-        isRecord(responseBody) && typeof responseBody.detail === 'string'
-          ? responseBody.detail
-          : '';
-      throw new Error(detail || `MT5 did not return valid ${timeframe} candles for ${symbol}.`);
+    const payload = await environment.getMarket(symbol, timeframe, MARKET_DATA_BARS);
+    if (!payload || payload.candles.length < 30) {
+      throw new Error(`cTrader did not return valid ${timeframe} candles for ${symbol}.`);
     }
 
     return computeSnapshotFromCandles({
       symbol,
       timeframe,
       candles: payload.candles,
-      mt5TerminalPath: 'Secured shared MT5 terminal',
-      mt5Connected: true,
-      mt5Server: 'Shared MT5 bridge',
+      feedConnected: true,
+      feedProvider: 'cTrader Open API',
+      feedEnvironment: 'Shared account',
       bidOverride: payload.bid,
       askOverride: payload.ask,
     });
@@ -275,12 +200,12 @@ async function analyzeEventSymbol(
   if (!claimed) return;
 
   try {
-    const liveMt5Snapshots = await fetchLiveSnapshots(symbol, environment);
+    const liveMarketSnapshots = await fetchLiveSnapshots(symbol, environment);
     const result = await runIntelligencePipeline({
       symbol,
       style: 'Intraday',
       strictMode: true,
-      liveMt5Snapshots,
+      liveMarketSnapshots,
       macroEventContext: macroContext(event),
     });
     await completeEventAnalysis(event.id, symbol, result.signal);

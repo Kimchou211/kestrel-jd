@@ -18,6 +18,16 @@ const PERIODS: Record<string, [id: number, seconds: number, maxDays: number]> = 
 };
 
 export interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number }
+export interface CtraderMarketData {
+  symbol: string;
+  feedSymbol: string;
+  timeframe: string;
+  digits: number;
+  point: number;
+  bid: number;
+  ask: number;
+  candles: Candle[];
+}
 interface SymbolInfo { id: number; name: string; digits: number }
 interface Spot { bid?: number; ask?: number; time: number }
 type Pending = { resolve: (p: any) => void; reject: (e: Error) => void; timer: number };
@@ -230,30 +240,34 @@ export class CtraderSession extends DurableObject<CtraderEnv> {
   }
 
   // RPC methods return {error} instead of throwing, so the message reaches the browser.
-  async status() {
+  async status(): Promise<
+    | { connected: true; provider: string; environment: string }
+    | { error: string }
+  > {
     try {
       await this.ensureOpen();
-      const { trader } = await this.send(2121, { ctidTraderAccountId: this.accountId });
-      const balance = Number(trader?.balance || 0) / 10 ** Number(trader?.moneyDigits ?? 2);
       return {
-        connected: true, terminalName: 'cTrader Open API', terminalBuild: 0,
-        company: String(trader?.brokerName || this.account.brokerTitleShort || 'cTrader'),
-        accountLogin: Number(this.account.traderLogin || 0),
-        accountServer: this.account.isLive ? 'cTrader Live' : 'cTrader Demo',
-        balance, equity: balance, currency: '',
+        connected: true,
+        provider: 'cTrader Open API',
+        environment: this.account.isLive ? 'Live' : 'Demo',
       };
     } catch (e) {
       return { error: (e as Error).message };
     }
   }
 
-  async market(symbol: string, timeframe: string, count: number, suffix: string) {
+  async market(
+    symbol: string,
+    timeframe: string,
+    count: number,
+    suffix: string
+  ): Promise<{ data: CtraderMarketData } | { error: string }> {
     try {
       await this.ensureOpen();
       const r = await this.read(symbol, timeframe, count, suffix);
       return {
         data: {
-          symbol, mt5Symbol: r.info.name, timeframe: r.timeframe, digits: r.info.digits,
+          symbol, feedSymbol: r.info.name, timeframe: r.timeframe, digits: r.info.digits,
           point: 10 ** -r.info.digits, bid: r.bid, ask: r.ask, candles: r.candles,
         },
       };

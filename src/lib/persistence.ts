@@ -34,10 +34,6 @@ export interface TraderSettings {
   telegramBotToken: string;
   telegramChatId: string;
   webPushEnabled: boolean;
-  mt5TerminalPath: string;
-  mt5BridgeUrl: string;
-  mt5SymbolSuffix: string;
-  mt5AccountServer: string;
 }
 
 export const DEFAULT_SETTINGS: TraderSettings = {
@@ -48,21 +44,20 @@ export const DEFAULT_SETTINGS: TraderSettings = {
   telegramBotToken: '',
   telegramChatId: '',
   webPushEnabled: false,
-  mt5TerminalPath: 'C:\\Program Files\\MetaTrader 5\\terminal64.exe',
-  mt5BridgeUrl: '/api/mt5-bridge',
-  mt5SymbolSuffix: '',
-  mt5AccountServer: '',
 };
 
 export function loadLocalSettings(): TraderSettings {
   try {
     const raw = localStorage.getItem(LOCAL_SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    const saved = JSON.parse(raw) as Partial<TraderSettings>;
+    const saved = JSON.parse(raw) as Partial<TraderSettings> & Record<string, unknown>;
+    delete saved.mt5TerminalPath;
+    delete saved.mt5BridgeUrl;
+    delete saved.mt5SymbolSuffix;
+    delete saved.mt5AccountServer;
     return {
       ...DEFAULT_SETTINGS,
       ...saved,
-      mt5BridgeUrl: DEFAULT_SETTINGS.mt5BridgeUrl,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -72,15 +67,7 @@ export function loadLocalSettings(): TraderSettings {
 export function applyEnvDefaultsIfUnset(current: TraderSettings, runtime: PublicRuntimeConfig): TraderSettings {
   const hasSaved = Boolean(localStorage.getItem(LOCAL_SETTINGS_KEY));
   if (hasSaved) {
-    return {
-      ...current,
-      mt5TerminalPath: current.mt5TerminalPath || runtime.mt5Defaults.terminalPath,
-      mt5BridgeUrl: runtime.mt5Defaults.bridgeUrl.startsWith('/')
-        ? runtime.mt5Defaults.bridgeUrl
-        : current.mt5BridgeUrl || runtime.mt5Defaults.bridgeUrl,
-      mt5AccountServer: current.mt5AccountServer || runtime.mt5Defaults.accountServer,
-      mt5SymbolSuffix: current.mt5SymbolSuffix || runtime.mt5Defaults.symbolSuffix,
-    };
+    return current;
   }
   return {
     ...current,
@@ -88,10 +75,6 @@ export function applyEnvDefaultsIfUnset(current: TraderSettings, runtime: Public
     strictMode: runtime.deskDefaults.strictMode,
     accountBalance: runtime.deskDefaults.accountBalance,
     riskPerTradePct: runtime.deskDefaults.riskPerTradePct,
-    mt5TerminalPath: runtime.mt5Defaults.terminalPath,
-    mt5BridgeUrl: runtime.mt5Defaults.bridgeUrl,
-    mt5AccountServer: runtime.mt5Defaults.accountServer,
-    mt5SymbolSuffix: runtime.mt5Defaults.symbolSuffix,
   };
 }
 

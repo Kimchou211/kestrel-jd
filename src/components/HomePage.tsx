@@ -37,8 +37,8 @@ export type AppRoute =
 
 interface HomePageProps {
   onNavigate: (route: AppRoute) => void;
-  onOpenMt5Modal: () => void;
-  mt5Connected: boolean;
+  onOpenFeedInfo: () => void;
+  marketConnected: boolean;
   neonConnected: boolean;
   providers: LlmProviderStatus[];
   liveWatchlist: {
@@ -98,8 +98,8 @@ const METHODOLOGY = [
 
 export const HomePage: React.FC<HomePageProps> = ({
   onNavigate,
-  onOpenMt5Modal,
-  mt5Connected,
+  onOpenFeedInfo,
+  marketConnected,
   neonConnected,
   providers,
   liveWatchlist,
@@ -137,14 +137,14 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const statusCards = [
     {
-      title: 'MT5 Terminal',
-      status: mt5Connected ? 'Connected' : 'Not connected',
-      detail: mt5Connected ? 'Bridge available' : 'Check terminal bridge',
+      title: 'cTrader Market Feed',
+      status: marketConnected ? 'Connected' : 'Not connected',
+      detail: marketConnected ? 'Open API available' : 'Check cTrader configuration',
       icon: <PlugZap className="h-4 w-4" />,
-      color: mt5Connected ? 'text-accent' : 'text-slate-400',
-      action: onOpenMt5Modal,
-      actionLabel: mt5Connected ? 'Manage' : 'Connect',
-      state: mt5Connected ? 'accent' as const : 'default' as const,
+      color: marketConnected ? 'text-accent' : 'text-slate-400',
+      action: onOpenFeedInfo,
+      actionLabel: marketConnected ? 'Details' : 'Check',
+      state: marketConnected ? 'accent' as const : 'default' as const,
     },
     {
       title: 'Neon Database',
@@ -191,9 +191,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="mb-4">
               <KestrelLogo size="md" />
             </div>
-            <Chip color={mt5Connected ? 'accent' : 'default'} variant="soft" className="mb-5">
+            <Chip color={marketConnected ? 'accent' : 'default'} variant="soft" className="mb-5">
               <span className="desk-status-dot" />
-              {mt5Connected ? 'Live session connected' : 'Awaiting live connection'}
+              {marketConnected ? 'cTrader live feed connected' : 'Awaiting cTrader connection'}
             </Chip>
             <div className="desk-eyebrow">Operational overview</div>
             <h1 className="mt-3 max-w-2xl font-display text-4xl font-semibold leading-[1.08] tracking-[-0.04em] text-white sm:text-5xl lg:text-6xl">
@@ -206,9 +206,9 @@ export const HomePage: React.FC<HomePageProps> = ({
               <Button size="lg" onPress={() => onNavigate('desk')} className="desk-cta">
                 Open Signal Desk <ArrowRight className="h-4 w-4" />
               </Button>
-              <Button size="lg" variant="secondary" onPress={onOpenMt5Modal}>
+              <Button size="lg" variant="secondary" onPress={onOpenFeedInfo}>
                 <PlugZap className="h-4 w-4" />
-                {mt5Connected ? 'Manage MT5' : 'Connect MT5'}
+                {marketConnected ? 'cTrader Feed' : 'Check cTrader Feed'}
               </Button>
             </div>
           </motion.div>
@@ -328,8 +328,8 @@ export const HomePage: React.FC<HomePageProps> = ({
               <Card.Content className="px-5 py-10 text-center">
                 <Radar className="mx-auto h-6 w-6 text-slate-600" />
                 <p className="mt-2 text-xs text-slate-400">Market data is not available yet.</p>
-                <Button variant="tertiary" size="sm" onPress={onOpenMt5Modal} className="mt-3">
-                  Check MT5 connection
+                <Button variant="tertiary" size="sm" onPress={onOpenFeedInfo} className="mt-3">
+                  Check cTrader connection
                 </Button>
               </Card.Content>
             )}
@@ -419,7 +419,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-400">{activeStage.summary}</p>
                   </div>
                   <Chip size="sm" variant="soft" className="self-center font-mono text-[10px]">
-                    {activeStage.id === 'wake' ? `MT5 ${mt5Connected ? 'connected' : 'offline'} · Neon ${neonConnected ? 'connected' : 'offline'}` : activeStage.telemetry}
+                    {activeStage.id === 'wake' ? `cTrader ${marketConnected ? 'connected' : 'offline'} · Neon ${neonConnected ? 'connected' : 'offline'}` : activeStage.telemetry}
                   </Chip>
                   <ProgressBar
                     aria-label="Workflow progress"
@@ -522,7 +522,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div>
               <div className="text-xs font-semibold text-slate-300">System</div>
               <div className="mt-2 flex flex-wrap gap-2">
-                <Chip size="sm" variant="soft" color={mt5Connected ? 'accent' : 'default'}>MT5 {mt5Connected ? 'Connected' : 'Offline'}</Chip>
+                <Chip size="sm" variant="soft" color={marketConnected ? 'accent' : 'default'}>cTrader {marketConnected ? 'Connected' : 'Offline'}</Chip>
                 <Chip size="sm" variant="soft" color={neonConnected ? 'accent' : 'default'}>Neon {neonConnected ? 'Connected' : 'Offline'}</Chip>
               </div>
             </div>

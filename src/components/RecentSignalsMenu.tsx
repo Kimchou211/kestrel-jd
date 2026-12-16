@@ -110,7 +110,7 @@ export const RecentSignalsMenu: React.FC<RecentSignalsProps> = ({
                 <div>
                   <h2>Recent signals</h2>
                   <p>{signals.length} total signals</p>
-                  <p>Live MT5 tracking while the app is open · No orders placed</p>
+                  <p>Live cTrader tracking while the app is open · No orders placed</p>
                 </div>
                 <div className="k-signal-panel-actions">
                   <a href="/desk" className="k-signal-view-all" onClick={viewAll}>View all</a>

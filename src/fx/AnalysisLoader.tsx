@@ -6,7 +6,7 @@ import { Check, Power, Radar, Scale, Send } from 'lucide-react';
 import type { IntelligenceStage, IntelligenceStageUpdate } from '../types/trading';
 
 const STEPS: { id: IntelligenceStage; label: string; hint: string; Icon: typeof Power }[] = [
-  { id: 'wake', label: 'Wake', hint: 'Reading MT5 candles and journal memory', Icon: Power },
+  { id: 'wake', label: 'Wake', hint: 'Reading cTrader candles and journal memory', Icon: Power },
   { id: 'scan', label: 'Scan', hint: 'Scanning multi-timeframe ICT and BBMA structure', Icon: Radar },
   { id: 'debate', label: 'Debate', hint: 'Bull and bear desks are challenging the setup', Icon: Scale },
   { id: 'published', label: 'Publish', hint: 'Preparing the final verdict', Icon: Send },

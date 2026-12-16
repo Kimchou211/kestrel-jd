@@ -144,9 +144,9 @@ export function computeSnapshotFromCandles(params: {
   symbol: string;
   timeframe: string;
   candles: CandleBar[];
-  mt5TerminalPath?: string;
-  mt5Connected?: boolean;
-  mt5Server?: string;
+  feedConnected?: boolean;
+  feedProvider?: string;
+  feedEnvironment?: string;
   bidOverride?: number;
   askOverride?: number;
 }): MarketSnapshot {
@@ -310,12 +310,12 @@ export function computeSnapshotFromCandles(params: {
     },
     detectedMarkers,
     detectedZones,
-    mt5TerminalState: {
-      connected: Boolean(params.mt5Connected),
-      terminalPath: params.mt5TerminalPath?.trim() || 'C:\\Program Files\\MetaTrader 5\\terminal64.exe',
-      accountServer: params.mt5Server || 'Live Terminal Feed',
-      latencyMs: params.mt5Connected ? 8 : 22,
-      mode: params.mt5Connected ? 'MT5_BRIDGE_READY' : 'LIVE_SYNTHETIC_FEED',
+    marketFeedState: {
+      connected: Boolean(params.feedConnected),
+      provider: params.feedProvider || (params.feedConnected ? 'Broker market feed' : 'Synthetic demo feed'),
+      environment: params.feedEnvironment || '',
+      latencyMs: params.feedConnected ? 8 : 22,
+      mode: params.feedConnected ? 'CTRADER_OPEN_API' : 'LIVE_SYNTHETIC_FEED',
     },
   };
 }
@@ -323,8 +323,7 @@ export function computeSnapshotFromCandles(params: {
 export function generateMarketSnapshot(
   symbolInput: string,
   style: TradingStyle,
-  timeframeOverride?: string,
-  mt5TerminalPath?: string
+  timeframeOverride?: string
 ): MarketSnapshot {
   const symbol = SYMBOL_SPECS[symbolInput] ? symbolInput : 'XAUUSD';
   const spec = SYMBOL_SPECS[symbol];
@@ -394,8 +393,7 @@ export function generateMarketSnapshot(
     symbol,
     timeframe,
     candles,
-    mt5TerminalPath,
-    mt5Connected: false,
+    feedConnected: false,
   });
 }
 

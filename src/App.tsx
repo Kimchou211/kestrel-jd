@@ -43,7 +43,7 @@ import { BacktestView } from './components/BacktestView';
 import { NewsCalendarView } from './components/NewsCalendarView';
 import { DeliverablesView, KnowledgeBaseView } from './components/KnowledgeAndDeliverablesView';
 import { SettingsModal } from './components/SettingsModal';
-import { Mt5TerminalModal, type Mt5LiveConnectionInfo } from './components/Mt5TerminalModal';
+import { CtraderFeedModal, type CtraderFeedStatus } from './components/CtraderFeedModal';
 import type {
   BacktestSimulationResult,
   CandleBar,
@@ -94,7 +94,7 @@ const ROUTE_META: Record<AppRoute, { title: string; subtitle: string }> = {
   home: { title: 'Home', subtitle: '' },
   desk: {
     title: 'Signal Desk',
-    subtitle: 'Wake -> Scan -> Debate -> Published BUY/SELL pipeline with live chart annotations and MT5 Path feed.',
+    subtitle: 'Wake -> Scan -> Debate -> Published BUY/SELL pipeline with live chart annotations and cTrader market data.',
   },
   risk: {
     title: 'Risk & Position Sizer',
@@ -118,7 +118,7 @@ const ROUTE_META: Record<AppRoute, { title: string; subtitle: string }> = {
   },
   deliverables: {
     title: 'Architecture & Code Blueprints',
-    subtitle: 'Production project structure, Neon PostgreSQL schema, FastAPI + MT5 code, Next.js UI, and prompts.',
+    subtitle: 'Production project structure, Neon PostgreSQL schema, Cloudflare Worker + cTrader Open API, and prompts.',
   },
 };
 
@@ -129,47 +129,37 @@ const INITIAL_STAGES: Record<IntelligenceStage, IntelligenceStageUpdate | null> 
   published: null,
 };
 
-const MT5_BRIDGE_PROXY_URL = '/api/mt5-bridge';
+const CTRADER_API_URL = '/api/ctrader';
 
 function getRouteFromLocation(): AppRoute {
   if (typeof window === 'undefined') return 'home';
   return PATH_TO_ROUTE[window.location.pathname] || 'home';
 }
 
-function normalizeMt5SymbolSuffix(symbol: string, suffix: string): string {
-  const trimmedSuffix = suffix.trim();
-  return trimmedSuffix.slice(0, symbol.length).toUpperCase() === symbol.toUpperCase()
-    ? trimmedSuffix.slice(symbol.length)
-    : trimmedSuffix;
-}
-
-async function fetchMt5AnalysisSnapshot(
+async function fetchCtraderAnalysisSnapshot(
   symbol: string,
-  timeframe: string,
-  settings: TraderSettings
+  timeframe: string
 ): Promise<MarketSnapshot> {
   const query = new URLSearchParams({
+    symbol,
     timeframe,
     bars: '140',
-    suffix: normalizeMt5SymbolSuffix(symbol, settings.mt5SymbolSuffix),
   });
-  const marketResponse = await apiFetch(
-    `${MT5_BRIDGE_PROXY_URL}/mt5/market/${encodeURIComponent(symbol)}?${query.toString()}`
-  );
+  const marketResponse = await apiFetch(`${CTRADER_API_URL}/market?${query.toString()}`);
   const marketData = (await marketResponse.json()) as {
     candles?: CandleBar[];
     bid?: number;
     ask?: number;
-    detail?: string;
+    error?: string;
   };
   if (!marketResponse.ok || !Array.isArray(marketData.candles) || marketData.candles.length < 30) {
     throw new Error(
-      marketData.detail ||
-        `MT5 did not return enough ${timeframe} candles for a reliable multi-timeframe analysis.`
+      marketData.error ||
+        `cTrader did not return enough ${timeframe} candles for a reliable multi-timeframe analysis.`
     );
   }
 
-  const snapshotResponse = await apiFetch('/api/mt5/enrich', {
+  const snapshotResponse = await apiFetch('/api/market/enrich', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -178,11 +168,12 @@ async function fetchMt5AnalysisSnapshot(
       candles: marketData.candles,
       bid: marketData.bid,
       ask: marketData.ask,
+      provider: 'cTrader Open API',
     }),
   });
   const snapshotData = (await snapshotResponse.json()) as MarketSnapshot & { error?: string };
   if (!snapshotResponse.ok) {
-    throw new Error(snapshotData.error || `Failed to prepare MT5 ${timeframe} candles for analysis.`);
+    throw new Error(snapshotData.error || `Failed to prepare cTrader ${timeframe} candles for analysis.`);
   }
   return snapshotData;
 }
@@ -221,14 +212,14 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [route, setRoute] = useState<AppRoute>(() => getRouteFromLocation());
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [mt5ModalOpen, setMt5ModalOpen] = useState(false);
+  const [feedInfoOpen, setFeedInfoOpen] = useState(false);
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [runtimeConfig, setRuntimeConfig] = useState<PublicRuntimeConfig | null>(null);
   const [settings, setSettings] = useState<TraderSettings>(() => loadLocalSettings());
-  const [mt5Info, setMt5Info] = useState<Mt5LiveConnectionInfo>({ connected: false });
-  const mt5AutoConnectStarted = useRef(false);
+  const [marketFeedInfo, setMarketFeedInfo] = useState<CtraderFeedStatus>({ connected: false });
+  const feedCheckStarted = useRef(false);
 
   const [symbol, setSymbol] = useState('XAUUSD');
   const [style, setStyle] = useState<TradingStyle>('Intraday');
@@ -297,39 +288,38 @@ export default function App() {
 
   useEffect(() => {
     if (!user?.emailVerified) {
-      mt5AutoConnectStarted.current = false;
+      feedCheckStarted.current = false;
       return;
     }
-    if (!runtimeConfig || mt5ModalOpen || mt5AutoConnectStarted.current) return;
-    if (mt5Info.connected) {
-      mt5AutoConnectStarted.current = true;
+    if (!runtimeConfig || feedInfoOpen || feedCheckStarted.current) return;
+    if (marketFeedInfo.connected) {
+      feedCheckStarted.current = true;
       return;
     }
 
-    mt5AutoConnectStarted.current = true;
+    feedCheckStarted.current = true;
     let active = true;
     let retryTimer: number | undefined;
 
     const connect = async () => {
       try {
-        const response = await apiFetch(`${MT5_BRIDGE_PROXY_URL}/mt5/connect`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        });
-        const data = (await response.json()) as Mt5LiveConnectionInfo & { detail?: string };
+        const response = await apiFetch(`${CTRADER_API_URL}/status`);
+        const data = (await response.json()) as CtraderFeedStatus;
         if (!response.ok || !data.connected) {
-          throw new Error(data.detail || data.error || 'MT5 Bridge did not connect to the terminal.');
+          throw new Error(data.error || 'cTrader Open API is not connected.');
         }
-        if (active) setMt5Info(data);
+        if (active) setMarketFeedInfo(data);
       } catch (error) {
         if (!active) return;
-        const message = error instanceof Error ? error.message : 'Could not reach MT5 Bridge Agent.';
-        setMt5Info({
+        const message = error instanceof Error ? error.message : 'Could not reach cTrader Open API.';
+        setMarketFeedInfo({
           connected: false,
-          error: `${message} Retrying automatically while the app is open.`,
+          error: `${message} Check the cTrader server credentials and account authorization.`,
         });
-        retryTimer = window.setTimeout(connect, 10000);
+        retryTimer = window.setTimeout(() => {
+          feedCheckStarted.current = false;
+          void connect();
+        }, 10000);
       }
     };
 
@@ -339,8 +329,8 @@ export default function App() {
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
   }, [
-    mt5Info.connected,
-    mt5ModalOpen,
+    marketFeedInfo.connected,
+    feedInfoOpen,
     runtimeConfig,
     user?.uid,
   ]);
@@ -366,7 +356,7 @@ export default function App() {
           // surfaced cleanly
         }
       } else {
-        setMt5Info({ connected: false });
+        setMarketFeedInfo({ connected: false });
         setWatchlist([]);
         const entries = await loadJournalEntries(false);
         setJournalEntries(entries);
@@ -403,28 +393,28 @@ export default function App() {
   }, [user?.uid]);
 
   const fetchMarket = useCallback(
-    async (sym: string, sty: TradingStyle, tf: string) => {
+    async (sym: string, tf: string) => {
       try {
-        if (mt5Info.connected) {
+        if (marketFeedInfo.connected) {
           const qs = new URLSearchParams({
             timeframe: tf,
             bars: '140',
-            suffix: normalizeMt5SymbolSuffix(sym, settings.mt5SymbolSuffix || ''),
+            symbol: sym,
           });
-          const mt5Resp = await apiFetch(
-            `${MT5_BRIDGE_PROXY_URL}/mt5/market/${encodeURIComponent(sym)}?${qs.toString()}`
-          );
-          if (mt5Resp.ok) {
-            const mt5Data = await mt5Resp.json();
-            const enrichResp = await apiFetch('/api/mt5/enrich', {
+          const marketResp = await apiFetch(`${CTRADER_API_URL}/market?${qs.toString()}`);
+          if (marketResp.ok) {
+            const marketData = await marketResp.json();
+            const enrichResp = await apiFetch('/api/market/enrich', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 symbol: sym,
                 timeframe: tf,
-                candles: mt5Data.candles,
-                bid: mt5Data.bid,
-                ask: mt5Data.ask,
+                candles: marketData.candles,
+                bid: marketData.bid,
+                ask: marketData.ask,
+                provider: 'cTrader Open API',
+                environment: marketFeedInfo.environment,
               }),
             });
             if (enrichResp.ok) {
@@ -435,31 +425,20 @@ export default function App() {
               return;
             }
           }
+          setLiveTick(null);
+          return;
         }
 
-        const params = new URLSearchParams({
-          style: sty,
-          timeframe: tf,
-          mt5Path: settings.mt5TerminalPath || '',
-        });
-        const resp = await apiFetch(`/api/market/${encodeURIComponent(sym)}?${params.toString()}`);
-        if (!resp.ok) return;
-        const data: MarketSnapshot = await resp.json();
-        setSnapshot(data);
         setLiveTick(null);
       } catch {
-        // silent background refresh
+        setLiveTick(null);
       }
     },
-    [
-      mt5Info.connected,
-      settings.mt5TerminalPath,
-      settings.mt5SymbolSuffix,
-    ]
+    [marketFeedInfo.connected, marketFeedInfo.environment]
   );
 
   useEffect(() => {
-    if (!user?.emailVerified || !mt5Info.connected) return;
+    if (!user?.emailVerified || !marketFeedInfo.connected) return;
     const activeSignals = recentSignals.filter(
       (signal) => signal.status === 'ACTIVE' && signal.direction !== 'NO_TRADE'
     );
@@ -473,15 +452,9 @@ export default function App() {
       try {
         const symbols = [...new Set(activeSignals.map((signal) => signal.symbol))];
         const results = await Promise.all(symbols.map(async (symbol) => {
-          const query = new URLSearchParams({
-            timeframe: 'M1',
-            bars: '1',
-            suffix: normalizeMt5SymbolSuffix(symbol, settings.mt5SymbolSuffix || ''),
-          });
+          const query = new URLSearchParams({ symbol, timeframe: 'M1', bars: '1' });
           try {
-            const response = await apiFetch(
-              `${MT5_BRIDGE_PROXY_URL}/mt5/market/${encodeURIComponent(symbol)}?${query.toString()}`
-            );
+            const response = await apiFetch(`${CTRADER_API_URL}/market?${query.toString()}`);
             if (!response.ok) return null;
             const data = await response.json() as { bid?: number; ask?: number };
             if (
@@ -543,68 +516,26 @@ export default function App() {
       window.clearInterval(timer);
     };
   }, [
-    mt5Info.connected,
+    marketFeedInfo.connected,
     neonConnected,
     recentSignals,
-    settings.mt5SymbolSuffix,
     user?.uid,
   ]);
 
   useEffect(() => {
     if (route !== 'desk' || !user?.emailVerified) return;
-    fetchMarket(symbol, style, timeframe);
+    fetchMarket(symbol, timeframe);
   }, [route, symbol, style, timeframe, fetchMarket, user?.uid]);
 
   useEffect(() => {
     if (route !== 'desk' || !user?.emailVerified) return;
-    if (mt5Info.connected) {
+    if (marketFeedInfo.connected) {
       const timer = setInterval(() => {
-        fetchMarket(symbol, style, timeframe);
+        fetchMarket(symbol, timeframe);
       }, 2000);
       return () => clearInterval(timer);
     }
-
-    const controller = new AbortController();
-    const streamMarketTicks = async () => {
-      try {
-        const response = await apiFetch(
-          `/api/market-stream/${encodeURIComponent(symbol)}?style=${encodeURIComponent(style)}&timeframe=${encodeURIComponent(timeframe)}`,
-          { signal: controller.signal }
-        );
-        if (!response.ok || !response.body) return;
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        while (!controller.signal.aborted) {
-          const { value, done } = await reader.read();
-          if (done) return;
-          buffer += decoder.decode(value, { stream: true });
-          const blocks = buffer.split(/\r?\n\r?\n/);
-          buffer = blocks.pop() || '';
-          for (const block of blocks) {
-            const dataLine = block.split(/\r?\n/).find((line) => line.startsWith('data:'));
-            if (!dataLine) continue;
-            try {
-              const tick = JSON.parse(dataLine.slice(5).trim());
-              if (tick?.candle && tick?.bid !== undefined) {
-                setLiveTick({ bid: tick.bid, ask: tick.ask, candle: tick.candle });
-              }
-            } catch {
-              // Ignore malformed stream events.
-            }
-          }
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setLiveTick(null);
-        }
-      }
-    };
-    void streamMarketTicks();
-    return () => {
-      controller.abort();
-    };
-  }, [route, symbol, style, timeframe, mt5Info.connected, fetchMarket, user?.uid]);
+  }, [route, symbol, style, timeframe, marketFeedInfo.connected, fetchMarket, user?.uid]);
 
   const handleStyleChange = (nextStyle: TradingStyle) => {
     setStyle(nextStyle);
@@ -637,12 +568,12 @@ export default function App() {
     setActiveStage('wake');
 
     try {
-      if (!mt5Info.connected) {
-        throw new Error('Connect MT5 first. Demo/fallback prices are disabled for signal analysis.');
+      if (!marketFeedInfo.connected) {
+        throw new Error('cTrader is not connected. Live cTrader prices are required for signal analysis.');
       }
-      const liveMt5Snapshots = await Promise.all(
+      const liveMarketSnapshots = await Promise.all(
         CLIENT_STYLE_TIMEFRAMES[style].map((tf) =>
-          fetchMt5AnalysisSnapshot(symbol, tf, settings)
+          fetchCtraderAnalysisSnapshot(symbol, tf)
         )
       );
       const resp = await apiFetch('/api/analyze-stream', {
@@ -653,9 +584,8 @@ export default function App() {
           style,
           strictMode: settings.strictMode,
           llmProvider: settings.llmProvider,
-          mt5TerminalPath: settings.mt5TerminalPath,
           journalLessons,
-          liveMt5Snapshots,
+          liveMarketSnapshots,
         }),
       });
 
@@ -696,7 +626,7 @@ export default function App() {
             throw new Error(parsed.error || 'Intelligence pipeline error.');
           } else if (eventType === 'result') {
             const signal: DeepSignalResult = parsed.signal;
-            if (parsed.snapshot && !mt5Info.connected) setSnapshot(parsed.snapshot);
+            if (parsed.snapshot && !marketFeedInfo.connected) setSnapshot(parsed.snapshot);
             setActiveSignal(signal);
             setRecentSignals((prev) => [signal, ...prev.filter((s) => s.id !== signal.id)].slice(0, 12));
             await persistSignal(signal, neonConnected);
@@ -857,7 +787,7 @@ export default function App() {
           route={route}
           user={user}
           signals={recentSignals}
-          mt5Connected={mt5Info.connected}
+          marketConnected={marketFeedInfo.connected}
           neonConnected={neonConnected}
           onNavigate={navigate}
           onSelectSignal={handleSelectRecentSignal}
@@ -865,7 +795,7 @@ export default function App() {
           onSignIn={handleSignIn}
           onSignOut={handleSignOut}
           onOpenSettings={() => setSettingsOpen(true)}
-          onOpenMt5={() => setMt5ModalOpen(true)}
+          onOpenFeed={() => setFeedInfoOpen(true)}
         />
 
         <div className="flex min-h-0 flex-1 pt-[104px] max-[899px]:pt-[88px]">
@@ -882,8 +812,8 @@ export default function App() {
             >
               <HomePage
                 onNavigate={navigate}
-                onOpenMt5Modal={() => setMt5ModalOpen(true)}
-                mt5Connected={mt5Info.connected}
+                onOpenFeedInfo={() => setFeedInfoOpen(true)}
+                marketConnected={marketFeedInfo.connected}
                 neonConnected={neonConnected}
                 providers={runtimeConfig?.providers || []}
                 liveWatchlist={watchlist}
@@ -1039,15 +969,15 @@ export default function App() {
                       <div className="flex flex-wrap items-center gap-2.5">
                         <button
                           type="button"
-                          onClick={() => setMt5ModalOpen(true)}
+                          onClick={() => setFeedInfoOpen(true)}
                           className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                            mt5Info.connected
+                            marketFeedInfo.connected
                               ? 'border-accent/35 bg-accent/10 text-accent'
                               : 'desk-layer-2 text-slate-300 hover:text-white'
                           }`}
                         >
                           <PlugZap className="h-3.5 w-3.5" />
-                          {mt5Info.connected ? 'MT5 Terminal Connected' : 'Connect MT5 Path'}
+                          {marketFeedInfo.connected ? 'cTrader Feed Connected' : 'Check cTrader Feed'}
                         </button>
 
                         <button
@@ -1089,9 +1019,8 @@ export default function App() {
                           activeTimeframe={timeframe}
                           onTimeframeChange={setTimeframe}
                           availableTimeframes={[...CLIENT_STYLE_TIMEFRAMES[style]]}
-                          mt5Connected={mt5Info.connected}
-                          mt5Path={settings.mt5TerminalPath}
-                          onOpenMt5Modal={() => setMt5ModalOpen(true)}
+                          marketConnected={marketFeedInfo.connected}
+                          onOpenFeedInfo={() => setFeedInfoOpen(true)}
                         />
                       </div>
 
@@ -1178,13 +1107,11 @@ export default function App() {
           onSave={handleSaveSettings}
         />
 
-        <Mt5TerminalModal
-          open={mt5ModalOpen}
-          settings={settings}
-          connectionInfo={mt5Info}
-          onClose={() => setMt5ModalOpen(false)}
-          onSaveSettings={handleSaveSettings}
-          onConnectionChange={setMt5Info}
+        <CtraderFeedModal
+          open={feedInfoOpen}
+          status={marketFeedInfo}
+          onClose={() => setFeedInfoOpen(false)}
+          onStatusChange={setMarketFeedInfo}
         />
       </div>
     </ErrorBoundary>

@@ -457,7 +457,7 @@ export const SignalTicketPanel: React.FC<SignalCardProps> = ({
             </span>
           </div>
           <div className="text-[11px] font-mono text-slate-400">
-            Live MT5 reference: {Number.isFinite(signal.referencePrice) ? signal.referencePrice : 'Unavailable'}
+            Live cTrader reference: {Number.isFinite(signal.referencePrice) ? signal.referencePrice : 'Unavailable'}
           </div>
 
           <div className="flex items-center justify-between gap-3">
@@ -614,7 +614,7 @@ export const SignalDeepBreakdown: React.FC<{ signal: DeepSignalResult | null }> 
           </span>
         </div>
         <p className="text-xs text-slate-400">
-          MT5 reference price at analysis: <span className="font-mono text-slate-200">
+          cTrader reference price at analysis: <span className="font-mono text-slate-200">
             {Number.isFinite(signal.referencePrice) ? signal.referencePrice : 'Unavailable'}
           </span>
         </p>
